@@ -16,6 +16,7 @@ import { EFFECT_BINDINGS, EFFECT_KINDS, NOTE_EFFECTS_TAG, visibleParams } from '
 import { articulationLabel, articulationVolume, mixLayerLabel, mixLayerSettings, mixLayerVolume, usedArticulations, usedMixLayers } from './mapping.js';
 import { MODULATOR_BINDINGS, MODULATOR_KINDS, visibleFields } from './modulators.js';
 import { ARP_NUMBERS, ARP_ORDERS } from './arpeggiator.js';
+import { SLICE_GAPS, SLICE_GRIDS, sliceSettings } from './slicing.js';
 
 // The window size is project.ui.width/height (new projects: the docs'
 // recommended 812 × 375). The plugin never shows the window shorter than 375
@@ -168,6 +169,8 @@ const arpKnobKey = (setting) => `arp${setting[0].toUpperCase()}${setting.slice(1
 const ARP_BINDING = 'type="arpeggiator" level="instrument"';
 function sectionKey({ effectId, key }) {
   if (effectId !== null) return effectId;
+  const slice = sliceSetting(key);
+  if (slice) return `slice:${slice.name}`;
   if (key === 'articulation' || articulationNumber(key) !== null) return 'articulation';
   if (key === 'glideMode' || key === 'monophonic') return 'glide';
   if (key === 'sequenceMenu') return 'sequences';
@@ -200,6 +203,14 @@ const MENU = { width: 160, height: 26 };
 const SNAP = 8; // dragged panels snap to this grid
 // A panel with a menu and knobs (e.g. Arpeggiator) is taller: menu, then knobs.
 const MENU_ROW = MENU.height + GAP;
+
+// A slice control's key is 'slice:', the setting and the sample name, e.g.
+// 'slice:gaps:Break'. Returns { setting, name }, or null for other keys.
+function sliceSetting(key) {
+  const match = /^slice:(envelope|gaps|grid):([\s\S]*)$/.exec(key);
+  return match ? { setting: match[1], name: match[2] } : null;
+}
+const SLICE_CONTROL_LABELS = { envelope: 'Slice env', gaps: 'Gaps', grid: 'Grid' };
 
 // An articulation volume control's key is 'art' and its number, e.g. 'art2'.
 // Returns the number, or null for other keys.
@@ -373,6 +384,32 @@ export function resolveTarget(project, { effectId, key }) {
       applies: true,
     };
   }
+  // A sliced name's Slice env knob (SLICE_ENVELOPE, 0–100), Gaps menu
+  // (SLICE_LOOP_MODE) and Grid menu (SLICE_GRID). Docs: type="general"
+  // level="group", slice stretch only; tested in the plugin (SliceTest H1).
+  // The export binds them to each of the name's groups by number.
+  const slice = effectId === null ? sliceSetting(key) : null;
+  if (slice) {
+    const settings = sliceSettings(project, slice.name);
+    if (settings?.mode !== 'slice_stretch') return null;
+    const common = {
+      key,
+      label: SLICE_CONTROL_LABELS[slice.setting],
+      order: ['envelope', 'gaps', 'grid'].indexOf(slice.setting),
+      sectionTitle: `Slicing: ${slice.name}`,
+      sliceName: slice.name,
+      needsEnvelope: false,
+      needsValue: null,
+      applies: true,
+    };
+    if (slice.setting === 'envelope') {
+      return { ...common, parameter: 'SLICE_ENVELOPE', value: settings.envelope, range: [0, 100], valid: [0, 100], integer: false };
+    }
+    if (slice.setting === 'gaps') {
+      return { ...common, parameter: 'SLICE_LOOP_MODE', value: settings.gaps, options: SLICE_GAPS.map(([value, name]) => ({ name: `Gaps: ${name}`, value })) };
+    }
+    return { ...common, parameter: 'SLICE_GRID', value: settings.grid, options: SLICE_GRIDS.map((grid) => ({ name: `Grid: ${grid}`, value: grid })) };
+  }
   // An articulation's volume (docs: TAG_VOLUME on its artN tag, 0–1; tested
   // with key switching). Only there while the articulation has samples.
   const articulation = effectId === null ? articulationNumber(key) : null;
@@ -532,6 +569,15 @@ function resolveModulatorTarget(project, modulator, index, key) {
   };
 }
 
+// The sample names played with slice stretch (the only mode with slice
+// controls), sorted.
+function slicedNames(project) {
+  return Object.entries(project.slicing ?? {})
+    .filter(([name, settings]) => settings.mode === 'slice_stretch' && project.samples.some((s) => s.name === name))
+    .map(([name]) => name)
+    .sort();
+}
+
 // Everything a control can be added for, grouped by panel, for the Add menu.
 function availableTargets(project) {
   const options = (section) =>
@@ -585,6 +631,17 @@ function availableTargets(project) {
     }
     groups.push({ title: `${definition.label} (${modulator.id})`, effectId: modulator.id, options });
   }
+  for (const name of slicedNames(project)) {
+    groups.push({
+      title: `Slicing: ${name}`,
+      effectId: null,
+      options: [
+        { key: `slice:envelope:${name}`, label: 'Slice envelope knob' },
+        { key: `slice:gaps:${name}`, label: 'Gaps menu' },
+        { key: `slice:grid:${name}`, label: 'Grid menu' },
+      ],
+    });
+  }
   if (project.arpeggiator.included) {
     const options = [
       { key: 'arpEnabled', label: 'On/off button' },
@@ -620,6 +677,7 @@ export function layoutControls(project) {
   const sections = [
     'global', 'glide', 'amp', 'articulation', 'mixer',
     ...usedMixLayers(project).map((n) => `layer${n}`),
+    ...slicedNames(project).map((name) => `slice:${name}`),
     ...owners.map((o) => o.id),
     'arpeggiator',
     'sequences',
@@ -629,12 +687,19 @@ export function layoutControls(project) {
   for (const section of sections) {
     const controls = project.ui.controls.filter((c) => sectionKey(c) === section);
     if (controls.length === 0) continue;
-    const owner = owners.find((o) => o.id === section);
-    const title = SECTION_TITLES[section] ?? (owner ? ownerTitle(project, owner) : layerTitle(project, Number(section.slice(5))));
-    const button = controls.find((c) => c.kind === 'button') ?? null;
-    const menu = controls.find((c) => c.kind === 'menu') ?? null;
-    // Knobs in the order their settings appear, not the order they were added.
+    // Knobs (and menus) in the order their settings appear, not the order they were added.
     const order = (c) => resolveTarget(project, c)?.order ?? Infinity;
+    const owner = owners.find((o) => o.id === section);
+    const title =
+      SECTION_TITLES[section] ??
+      (owner
+        ? ownerTitle(project, owner)
+        : section.startsWith('slice:')
+          ? `Slicing: ${section.slice(6)}`
+          : layerTitle(project, Number(section.slice(5))));
+    const button = controls.find((c) => c.kind === 'button') ?? null;
+    // Menus stack under the title (a slicing panel has two), in setting order.
+    const menus = controls.filter((c) => c.kind === 'menu').sort((a, b) => order(a) - order(b));
     const knobs = controls.filter((c) => c.kind === 'knob').sort((a, b) => order(a) - order(b));
     // Knobs go in one row, or wrap onto more rows when a row would be wider
     // than the window. Rows are as tall as the panel's tallest control.
@@ -643,10 +708,13 @@ export function layoutControls(project) {
     const knobsWidth = Math.max(0, ...rows.map(rowWidth));
     const rowHeight = knobs.length > 0 ? Math.max(...knobs.map((c) => CONTROL_STYLES[c.style].height)) : ROW_HEIGHT;
     const titleWidth = title.length * 8 + (button ? BUTTON.width + GAP : 0);
-    const width = PAD * 2 + Math.max(knobsWidth, titleWidth, menu ? MENU.width : 0);
-    const rowsHeight = Math.max(rows.length, 1) * rowHeight + GAP * Math.max(rows.length - 1, 0);
-    const height = PAD + TITLE_HEIGHT + (menu && knobs.length > 0 ? MENU_ROW : 0) + rowsHeight + PAD;
-    specs.push({ key: section, title, button, menu, rows, rowHeight, width, height });
+    const width = PAD * 2 + Math.max(knobsWidth, titleWidth, menus.length > 0 ? MENU.width : 0);
+    const rowsHeight =
+      knobs.length > 0
+        ? menus.length * MENU_ROW + rows.length * rowHeight + GAP * (rows.length - 1)
+        : Math.max(ROW_HEIGHT, menus.length * MENU_ROW);
+    const height = PAD + TITLE_HEIGHT + rowsHeight + PAD;
+    specs.push({ key: section, title, button, menus, rows, rowHeight, width, height });
   }
 
   // Then where each panel goes.
@@ -716,17 +784,17 @@ function wrapKnobs(knobs, maxWidth) {
   return rows;
 }
 
-function placePanel({ key, title, width, height, button, menu, rows, rowHeight }, { x, y }) {
-  const panel = { key, x, y, width, height, title, button: null, menu: null, knobs: [] };
+function placePanel({ key, title, width, height, button, menus, rows, rowHeight }, { x, y }) {
+  const panel = { key, x, y, width, height, title, button: null, menus: [], knobs: [] };
   if (button) {
     panel.button = { control: button, x: x + width - PAD - BUTTON.width, y: y + PAD + 1, ...BUTTON };
   }
-  if (menu) {
-    // Just under the title.
-    panel.menu = { control: menu, x: x + PAD, y: y + PAD + TITLE_HEIGHT + 4, ...MENU };
-  }
+  // Menus just under the title, one under another.
+  menus.forEach((menu, i) => {
+    panel.menus.push({ control: menu, x: x + PAD, y: y + PAD + TITLE_HEIGHT + 4 + i * MENU_ROW, ...MENU });
+  });
   rows.forEach((row, i) => {
-    const rowY = y + PAD + TITLE_HEIGHT + (menu ? MENU_ROW : 0) + i * (rowHeight + GAP);
+    const rowY = y + PAD + TITLE_HEIGHT + menus.length * MENU_ROW + i * (rowHeight + GAP);
     let knobX = x + PAD;
     for (const control of row) {
       const { width: w, height: h } = CONTROL_STYLES[control.style];
@@ -885,7 +953,7 @@ export function renderControlsEditor(container, project, onChange) {
   table.className = 'controls-table';
   const { panels } = layoutControls(project);
   for (const panel of panels) {
-    const rows = [panel.button, panel.menu, ...panel.knobs].filter(Boolean).map(({ control }) => control);
+    const rows = [panel.button, ...panel.menus, ...panel.knobs].filter(Boolean).map(({ control }) => control);
     for (const control of rows) table.append(renderControlRow(control, panel.title, project, rerender, redrawPreview, onChange));
   }
 
@@ -1013,6 +1081,11 @@ export function addEffectControls(project, effect) {
   }
 }
 
+// Removes a sample name's slice controls (it no longer uses slice stretch).
+export function removeSliceControls(project, name) {
+  project.ui.controls = project.ui.controls.filter((c) => c.effectId !== null || sliceSetting(c.key)?.name !== name);
+}
+
 export function removeArticulationMenu(project) {
   project.ui.controls = project.ui.controls.filter((c) => c.key !== 'articulation');
 }
@@ -1077,7 +1150,7 @@ export function removeInapplicableControls(project, owner) {
 function createControl(project, effectId, key) {
   const target = resolveTarget(project, { effectId, key });
   if (key === 'enabled' || key === 'monophonic' || key === 'play' || key === 'arpEnabled') return { kind: 'button', effectId, key };
-  if (key === 'articulation' || key === 'glideMode' || key === 'sequenceMenu' || key === 'arpOrder') {
+  if (key === 'articulation' || key === 'glideMode' || key === 'sequenceMenu' || key === 'arpOrder' || target?.options) {
     return { kind: 'menu', effectId, key };
   }
   return {
@@ -1224,8 +1297,7 @@ function drawPreview(svg, project, onDragEnd) {
       const states = b.control.key === 'monophonic' ? ['Mono', 'Poly'] : ['On', 'Off'];
       group.append(make('text', { x: b.x + b.width / 2, y: b.y + 13, class: 'preview-label' }, on ? states[0] : states[1]));
     }
-    if (panel.menu) {
-      const m = panel.menu;
+    for (const m of panel.menus) {
       // The option it starts on: the current glide mode, or the first articulation.
       const target = resolveTarget(project, m.control);
       const first = (target?.options.find((o) => o.value === target.value) ?? target?.options[0])?.name ?? '';

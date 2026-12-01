@@ -132,6 +132,11 @@ export function createProject(folderName) {
     // note is held, 'legato' only when one is. Names without one play on
     // every note. Release samples ignore it.
     legatoTriggers: {},
+    // Slicing by sample name (slicing.js), e.g. { Break: { mode:
+    // 'slice_stretch', length: 'beats', beats: 8, originalTempo: 120,
+    // grid: '1/16', gaps: 'forward', envelope: 100 } }. Names without one
+    // play normally.
+    slicing: {},
     samples: [],
   };
 }
@@ -148,6 +153,9 @@ export function createSample({ path, sizeBytes, info, readError, parsed, parseEr
     channels: info ? info.channels : null,
     bitDepth: info ? info.bitDepth : null,
     frames: info ? info.frames : null,
+    // The file's cue points in frames ([] if none; null if not read, e.g. a
+    // project saved before they were read). Used as slice points (slicing.js).
+    cuePoints: info ? info.cuePoints : null,
     readError,
     name: parsed ? parsed.name : null,
     rootNote: parsed ? parsed.rootNote : null, // can be changed in the grid

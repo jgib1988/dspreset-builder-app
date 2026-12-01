@@ -4,6 +4,7 @@
 // Each chunk starts with a 4-letter ID and a 4-byte size. We need two of them:
 // - "fmt ": channels, sample rate, bit depth
 // - "data": the audio itself; its size tells us the length in frames
+// and, if there is one, "cue " (cue points, used as slice points; docs).
 // All numbers in WAV files are little-endian.
 
 // Reads a 4-letter chunk ID.
@@ -21,11 +22,12 @@ async function readBytes(file, start, length) {
   return new DataView(await file.slice(start, start + length).arrayBuffer());
 }
 
-// Returns { sampleRate, channels, bitDepth, frames }, or throws an Error
-// whose message explains what is wrong with the file.
+// Returns { sampleRate, channels, bitDepth, frames, cuePoints }, or throws
+// an Error whose message explains what is wrong with the file. cuePoints are
+// frame positions, sorted ([] if the file has none).
 export async function readWavInfo(file) {
-  const { sampleRate, channels, bitDepth, frames } = await readWavLayout(file);
-  return { sampleRate, channels, bitDepth, frames };
+  const { sampleRate, channels, bitDepth, frames, cuePoints } = await readWavLayout(file);
+  return { sampleRate, channels, bitDepth, frames, cuePoints };
 }
 
 // Finds the "fmt " and "data" chunks. Returns the format and where the audio
@@ -41,9 +43,12 @@ async function readWavLayout(file) {
   let fmt = null;
   let dataOffset = null;
   let dataSize = null;
+  let cuePoints = [];
   let offset = 12;
 
-  while (offset + 8 <= file.size && (fmt === null || dataSize === null)) {
+  // Every chunk's header is read (the audio is skipped), since the cue chunk
+  // can come after the audio.
+  while (offset + 8 <= file.size) {
     const chunk = await readBytes(file, offset, 8);
     const id = readId(chunk, 0);
     const size = chunk.getUint32(4, true);
@@ -64,6 +69,12 @@ async function readWavLayout(file) {
       // If the file was cut short, only count the audio that is really there.
       dataOffset = offset + 8;
       dataSize = Math.min(size, file.size - offset - 8);
+    } else if (id === 'cue ' && size >= 4) {
+      // A count, then 24 bytes per cue point; its frame position (the
+      // "sample offset") is the last 4 bytes of each.
+      const v = await readBytes(file, offset + 8, size);
+      const count = Math.min(v.getUint32(0, true), Math.floor((size - 4) / 24));
+      cuePoints = Array.from({ length: count }, (_, i) => v.getUint32(4 + i * 24 + 20, true)).sort((a, b) => a - b);
     }
 
     // Chunks are padded to an even number of bytes.
@@ -74,7 +85,7 @@ async function readWavLayout(file) {
   if (dataSize === null) throw new Error('No "data" chunk found');
   if (fmt.blockAlign === 0) throw new Error('Invalid format (0 bytes per frame)');
 
-  return { ...fmt, dataOffset, frames: Math.floor(dataSize / fmt.blockAlign) };
+  return { ...fmt, dataOffset, frames: Math.floor(dataSize / fmt.blockAlign), cuePoints };
 }
 
 // Reads all of the audio, one Float32Array per channel with levels -1 to 1.

@@ -42,6 +42,7 @@ import { articulationOf, articulationVolume, getZones, isExportable, isRelease, 
 import { midiToNoteName } from './filename.js';
 import { CURVE_DEFAULTS } from './project.js';
 import { checkKeyColors } from './keycolors.js';
+import { checkSlicing, sliceAttributes, sliceSettings } from './slicing.js';
 import { EFFECT_KINDS, NOTE_EFFECTS_TAG, effectTypes, isImpulseResponseFile, visibleParams } from './effects.js';
 import { CONTROL_STYLES, MIN_UI_HEIGHT, layoutControls, ownerTitle, resolveTarget } from './ui.js';
 import { MODULATOR_KINDS, MOD_BEHAVIORS, canTargetEffects, resolveModTarget, visibleFields } from './modulators.js';
@@ -88,7 +89,7 @@ export function buildPresetXml(project) {
   lines.push(`  <groups${groupsAttributes(project, usesRoundRobin)}>`);
   const groups = presetGroups(project);
   for (const { name, attributes, zones: inLayer } of groups) {
-    lines.push(`    <group name="${name}"${attributes}>`);
+    lines.push(`    <group name="${escapeXml(name)}"${attributes}>`);
     for (const zone of inLayer) {
       zone.forEach((s, index) => {
         let line =
@@ -184,7 +185,24 @@ function presetGroups(project) {
           (release ? releaseAttributes : '') +
           (legato ? ` trigger="${trigger}"` : '') +
           (mixLayer > 0 ? mixLayerAttributes(project, mixLayer, release) : '');
-        groups.push(...layerGroups(inSet, suffix, attributes).map((group) => ({ ...group, release, mixLayer })));
+        // Names with slicing get groups of their own, carrying the slice
+        // settings (docs: on <group>; tested with SliceTest H), e.g. "v1 Break".
+        const sliced = (zone) => sliceSettings(project, zone[0].name) !== null;
+        groups.push(
+          ...layerGroups(inSet.filter((zone) => !sliced(zone)), suffix, attributes).map((group) => ({ ...group, release, mixLayer, sliceName: null })),
+        );
+        const slicedNames = [...new Set(inSet.filter(sliced).map((zone) => zone[0].name))].sort();
+        for (const name of slicedNames) {
+          const nameZones = inSet.filter((zone) => zone[0].name === name);
+          groups.push(
+            ...layerGroups(nameZones, ` ${name}${suffix}`, attributes + sliceAttributes(sliceSettings(project, name))).map((group) => ({
+              ...group,
+              release,
+              mixLayer,
+              sliceName: name,
+            })),
+          );
+        }
       }
     }
   }
@@ -451,7 +469,7 @@ function uiLines(project) {
       }
     }
     // Later elements are drawn on top, so controls come after their panel.
-    if (panel.menu) lines.push(...menuLines(project, panel.menu));
+    for (const menu of panel.menus) lines.push(...menuLines(project, menu));
     for (const { control, x, y, width, height } of panel.knobs) {
       const target = resolveTarget(project, control);
       const style = CONTROL_STYLES[control.style].style;
@@ -488,6 +506,12 @@ function uiLines(project) {
 // per key-down group of that layer, by number (docs: groupIndex; tested in
 // the plugin), since its tag would also reach the layer's release groups.
 function knobBindingTargets(project, target) {
+  // A slice control reaches every group of its sample name, by number.
+  if (target.sliceName) {
+    return presetGroups(project)
+      .map((group, index) => (group.sliceName === target.sliceName ? `type="general" level="group" groupIndex="${index}"` : null))
+      .filter(Boolean);
+  }
   if (target.layerEnvelope === null || target.layerEnvelope === undefined) return [target.bindingTarget];
   return layerGroupIndexes(project, target.layerEnvelope).map((index) => `type="amp" level="group" groupIndex="${index}"`);
 }
@@ -504,7 +528,9 @@ function layerGroupIndexes(project, mixLayer) {
 // selector example). It starts on the first, which is on when the preset
 // loads. Keyswitches find it by its tag to keep it in step.
 function menuLines(project, { control, x, y, width, height }) {
-  if (control.key === 'glideMode' || control.key === 'arpOrder') return valueMenuLines(project, { control, x, y, width, height });
+  if (control.key === 'glideMode' || control.key === 'arpOrder' || control.key.startsWith('slice:')) {
+    return valueMenuLines(project, { control, x, y, width, height });
+  }
   if (control.key === 'sequenceMenu') return sequenceMenuLines(project, { control, x, y, width, height });
   const { options } = resolveTarget(project, control);
   const lines = [
@@ -575,10 +601,12 @@ function sequenceMenuLines(project, { x, y, width, height }) {
 }
 
 // A menu of a setting's values: the glide mode (GLIDE_MODE, by name; tested
-// in the plugin, numbers don't work) or the arpeggiator order (ARP_ORDER, by
-// name; tested). Each option sets the value; it starts on the current one.
+// in the plugin, numbers don't work), the arpeggiator order (ARP_ORDER, by
+// name; tested) or a slice setting (SLICE_LOOP_MODE, SLICE_GRID; tested).
+// Each option sets the value; it starts on the current one.
 function valueMenuLines(project, { control, x, y, width, height }) {
-  const { options, value, bindingTarget, parameter } = resolveTarget(project, control);
+  const target = resolveTarget(project, control);
+  const { options, value, parameter } = target;
   const lines = [
     `      <menu x="${x}" y="${y}" width="${width}" height="${height}" value="${options.findIndex((o) => o.value === value) + 1}"` +
       ' textColor="FFFFFFFF" backgroundColor="FF222222">',
@@ -586,8 +614,9 @@ function valueMenuLines(project, { control, x, y, width, height }) {
   for (const option of options) {
     lines.push(
       `        <option name="${option.name}">`,
-      `          <binding ${bindingTarget} parameter="${parameter}"` +
-        ` translation="fixed_value" translationValue="${option.value}"/>`,
+      ...knobBindingTargets(project, target).map(
+        (where) => `          <binding ${where} parameter="${parameter}" translation="fixed_value" translationValue="${option.value}"/>`,
+      ),
       '        </option>',
     );
   }
@@ -707,6 +736,7 @@ export function checkPreset(project, xml) {
   });
   problems.push(...checkControls(project));
   problems.push(...checkKeyColors(project));
+  problems.push(...checkSlicing(project));
   // Images must be in the picked folder, like samples.
   for (const [key, label] of [['bgImage', 'Background image'], ['coverArt', 'Cover art']]) {
     const path = project.ui[key];

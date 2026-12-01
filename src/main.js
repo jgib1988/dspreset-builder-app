@@ -12,11 +12,12 @@ import { renderChokeEditor } from './choke.js';
 import { renderKeyswitchEditor } from './keyswitch.js';
 import { renderMixLayerEditor } from './mixlayer.js';
 import { renderLegatoEditor } from './legato.js';
+import { renderSlicingEditor } from './slicing.js';
 import { renderSequencesEditor } from './sequences.js';
 import { renderArpeggiatorEditor } from './arpeggiator.js';
 import { renderEffectsEditor } from './effects.js';
 import { renderModulatorsEditor } from './modulators.js';
-import { addControl, renderControlsEditor, setImageFiles } from './ui.js';
+import { addControl, removeSliceControls, renderControlsEditor, setImageFiles } from './ui.js';
 import { renderKeyColorsEditor } from './keycolors.js';
 import { projectFromJson, projectToJson } from './save.js';
 import { findWarnings } from './validate.js';
@@ -59,6 +60,8 @@ const chokeSection = document.querySelector('#choke-section');
 const chokeContainer = document.querySelector('#choke');
 const legatoSection = document.querySelector('#legato-section');
 const legatoContainer = document.querySelector('#legato');
+const slicingSection = document.querySelector('#slicing-section');
+const slicingContainer = document.querySelector('#slicing');
 const releaseSection = document.querySelector('#release-section');
 const releaseContainer = document.querySelector('#release');
 const globalSection = document.querySelector('#global-section');
@@ -114,6 +117,7 @@ pickButton.addEventListener('click', async () => {
     project.releaseDecay = previous.releaseDecay;
     project.releaseIgnoresEnvelope = previous.releaseIgnoresEnvelope;
     project.legatoTriggers = previous.legatoTriggers;
+    project.slicing = previous.slicing;
     project.chokedBy = previous.chokedBy;
     project.voiceLimits = previous.voiceLimits;
     project.chokeMode = previous.chokeMode;
@@ -286,6 +290,10 @@ function render() {
   releaseSection.hidden = false;
   renderLegatoEditor(legatoContainer, project, render);
   legatoSection.hidden = false;
+  // Mode, grid and gaps changes can add or remove slice controls, and Fit key
+  // range changes the mapping, so those redraw everything.
+  renderSlicingEditor(slicingContainer, project, renderExport, render, removeSliceControls);
+  slicingSection.hidden = false;
   renderKeyswitchEditor(keyswitchContainer, project, render, renderExport);
   keyswitchSection.hidden = false;
   renderMixLayerEditor(mixLayerContainer, project, render, renderExport);

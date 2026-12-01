@@ -14,8 +14,9 @@ let shownPath = null;
 
 // `onChange` is called after any loop value changes, so the XML preview and
 // export checks can update.
-export function renderLoopEditor(box, zone, onChange) {
-  const rerender = () => renderLoopEditor(box, zone, onChange);
+// `slicing` is the zone's slice settings (slicing.js), or null.
+export function renderLoopEditor(box, zone, onChange, slicing = null) {
+  const rerender = () => renderLoopEditor(box, zone, onChange, slicing);
 
   const table = document.createElement('table');
   table.className = 'loop-table';
@@ -29,7 +30,7 @@ export function renderLoopEditor(box, zone, onChange) {
   const shown = zone.find((s) => s.path === shownPath) ?? zone[0];
   const waveform = document.createElement('div');
   // While dragging only the export updates; the boxes update on release.
-  const drawWaveform = () => renderWaveform(waveform, shown, onChange, rerender);
+  const drawWaveform = () => renderWaveform(waveform, shown, onChange, rerender, slicing);
   // Typing in a box also moves the markers (the cached waveform redraws quickly).
   const onValueChange = () => {
     onChange();
@@ -56,7 +57,12 @@ export function renderLoopEditor(box, zone, onChange) {
   hint.className = 'hint';
   hint.textContent =
     (zone.length > 1 ? `Waveform of ${shown.path.split('/').pop()} (click a row to show another). ` : '') +
-    'Drag the markers to set trim and loop points; type in the boxes for exact frames.';
+    'Drag the markers to set trim and loop points; type in the boxes for exact frames.' +
+    (slicing
+      ? ' Slice markers (orange): start from the grid, the cue points or the drum hits, drag to move,' +
+        ' double-click the waveform to add one and double-click a marker to remove it. Dashed lines show where' +
+        ' the plugin cuts the loop when there are no markers.'
+      : '');
   drawWaveform();
   box.replaceChildren(heading, table, hint, waveform);
 }

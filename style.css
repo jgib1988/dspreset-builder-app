@@ -518,3 +518,16 @@ details.fold[open] > summary::before {
   stroke: #e67e00;
   stroke-width: 2;
 }
+
+/* Slice markers on the waveform (orange, like the slice colour elsewhere),
+   and dashed lines where the plugin cuts when there are none. */
+.wave-marker-slice .wave-marker-line {
+  stroke: #e67e00;
+}
+
+.wave-slice-auto {
+  stroke: #e67e00;
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+  opacity: 0.7;
+}

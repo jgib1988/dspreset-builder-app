@@ -52,6 +52,12 @@ export function sliceAttributes(settings) {
   return attributes;
 }
 
+// The `slices` attribute for a sample with slice markers (docs: frame
+// positions separated by spaces), or ''.
+export function slicesAttribute(sample) {
+  return Array.isArray(sample.slices) && sample.slices.length > 0 ? ` slices="${sample.slices.join(' ')}"` : '';
+}
+
 // The loop's frames: the trimmed part of the file (docs: start and end set
 // the part used as the loop). null when the header wasn't read.
 function loopFrames(sample) {
@@ -75,24 +81,51 @@ function loopBeats(sample, settings) {
   return best;
 }
 
-// The cue points inside the loop (after its start, before its end), or null
-// if the file has none or they weren't read.
-function cuesInLoop(sample) {
-  if (!sample.cuePoints || sample.cuePoints.length === 0) return null;
+// The points inside the loop (after its start, before its end).
+function inLoop(sample, points) {
   const start = sample.start ?? 0;
   const end = sample.end ?? sample.frames ?? Infinity;
-  return sample.cuePoints.filter((cue) => cue > start && cue < end);
+  return points.filter((point) => point > start && point < end);
 }
 
-// How many slices a sample gets: its cue points (the loop's start is always
-// a slice), or the grid. null if unknown.
-export function sliceCount(sample, settings) {
-  const cues = cuesInLoop(sample);
-  if (cues !== null) return cues.length + 1;
+// The cue points inside the loop, or null if the file has none or they
+// weren't read.
+export function cuesInLoop(sample) {
+  if (!sample.cuePoints || sample.cuePoints.length === 0) return null;
+  return inLoop(sample, sample.cuePoints);
+}
+
+// Where the grid cuts the loop (after its start), in frames, or null if the
+// loop's length isn't known.
+export function gridPoints(sample, settings) {
+  const frames = loopFrames(sample);
   const beats = loopBeats(sample, settings);
-  if (beats === null || !(beats > 0)) return null;
+  if (frames === null || beats === null || !(beats > 0)) return null;
   const [, per] = settings.grid.split('/').map(Number);
-  return Math.max(1, Math.ceil(beats * (per / 4) - 0.001)); // a bar is 4 beats
+  const step = frames / (beats * (per / 4)); // frames per slice (a bar is 4 beats)
+  const start = sample.start ?? 0;
+  const points = [];
+  for (let at = start + step; at < start + frames - 0.5; at += step) points.push(Math.round(at));
+  return points;
+}
+
+// Where a sample is cut, in the plugin's order (docs): the slice markers set
+// in the app (sample.slices, written as `slices`), else the file's cue
+// points, else the grid. Returns { source: 'markers' | 'cues' | 'grid',
+// points } (points after the loop's start, which always starts a slice), or
+// null if unknown.
+export function slicePoints(sample, settings) {
+  if (Array.isArray(sample.slices)) return { source: 'markers', points: inLoop(sample, sample.slices) };
+  const cues = cuesInLoop(sample);
+  if (cues !== null) return { source: 'cues', points: cues };
+  const grid = gridPoints(sample, settings);
+  return grid === null ? null : { source: 'grid', points: grid };
+}
+
+// How many slices a sample gets, or null if unknown.
+export function sliceCount(sample, settings) {
+  const cut = slicePoints(sample, settings);
+  return cut === null ? null : cut.points.length + 1;
 }
 
 // A line about the name's first sample: tempo or beats, and where the
@@ -107,8 +140,9 @@ function describe(sample, settings) {
     if (settings.length === 'tempo') parts.push(`${beats.toFixed(2)} beats`);
     if (settings.length === 'guess') parts.push(`the plugin will guess ${beats} beats (${tempo.toFixed(1)} BPM)`);
   }
-  const cues = cuesInLoop(sample);
-  if (cues !== null) parts.push("sliced at the file's cue points (the grid isn't used)");
+  const source = slicePoints(sample, settings)?.source;
+  if (source === 'markers') parts.push('sliced at your slice markers (the cue points and grid aren\'t used)');
+  if (source === 'cues') parts.push("sliced at the file's cue points (the grid isn't used)");
   const count = sliceCount(sample, settings);
   if (count !== null) {
     let text = `${count} slice${count === 1 ? '' : 's'}`;
@@ -149,9 +183,16 @@ export function checkSlicing(project) {
       problems.push(`${label}: slice envelope must be a number from 0 to 100`);
     }
     // docs: slice keys on a grid needs the loop's length from beats or originalTempo.
-    const usesGrid = project.samples.some((s) => s.name === name && isExportable(s) && cuesInLoop(s) === null);
+    const samples = project.samples.filter((s) => s.name === name && isExportable(s));
+    const usesGrid = samples.some((s) => !Array.isArray(s.slices) && cuesInLoop(s) === null);
     if (settings.mode === 'slice_keys' && settings.length === 'guess' && usesGrid) {
       problems.push(`${label}: slice keys on a grid needs Beats or Original tempo`);
+    }
+    // Slice markers: whole frames inside the file, in order.
+    for (const s of samples) {
+      if (!Array.isArray(s.slices)) continue;
+      const ok = s.slices.every((point, i) => Number.isInteger(point) && point >= 0 && (s.frames === null || point < s.frames) && (i === 0 || point > s.slices[i - 1]));
+      if (!ok) problems.push(`${s.path}: slice markers must be whole frames inside the file, in order`);
     }
   }
   return problems;

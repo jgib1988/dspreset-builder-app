@@ -17,6 +17,7 @@
 import { articulationOf, getZones, mixLayerLabel, mixLayerOf, sampleKind, zoneKey } from './mapping.js';
 import { midiToNoteName } from './filename.js';
 import { renderLoopEditor } from './loops.js';
+import { sliceSettings } from './slicing.js';
 import { renderLevelEditor } from './levels.js';
 import { renderMultiEditor } from './multiedit.js';
 import { renderLegatoZoneEditor } from './legato.js';
@@ -111,6 +112,7 @@ export function renderGrid(container, details, project, onChange, onLoopChange) 
   container.replaceChildren(...pickers, svg);
   renderDetails(
     details,
+    project,
     zones.filter(isSelected),
     () => {
       redraw();
@@ -393,7 +395,7 @@ function drawZone(svg, zone, color, isSelected, isOverlapping) {
 // a new root note (applied to all the zone's round-robins; `onRootChange` is
 // called after it changes), then the Trim and loop box. For several: the
 // Selected zones box, which edits them all at once.
-function renderDetails(details, selected, onRootChange, onLoopChange) {
+function renderDetails(details, project, selected, onRootChange, onLoopChange) {
   if (selected.length === 0) {
     details.textContent = 'Click a zone to see its details.';
     return;
@@ -447,7 +449,8 @@ function renderDetails(details, selected, onRootChange, onLoopChange) {
   );
 
   const loopBox = document.createElement('div');
-  renderLoopEditor(loopBox, zone, onLoopChange);
+  // A sliced name's waveform also shows its slice markers.
+  renderLoopEditor(loopBox, zone, onLoopChange, sliceSettings(project, zone[0].name));
   const levelBox = document.createElement('div');
   renderLevelEditor(levelBox, zone, onLoopChange);
   details.replaceChildren(line, loopBox, levelBox);

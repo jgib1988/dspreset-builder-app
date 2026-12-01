@@ -1,13 +1,16 @@
 // The waveform under the Trim and loop table: one lane per channel, with the
 // trim (greyed outside), the loop region and crossfade, and markers that can
 // be dragged to change trim start/end and loop start/end. It can be zoomed
-// in to single frames.
+// in to single frames. For a sliced sample name (slicing.js) it also shows
+// slice markers (sample.slices), which can be moved, added and removed, or
+// started from the grid, the file's cue points or the drum hits.
 //
 // The audio is read locally from the picked folder (never uploaded). Files
 // are kept in memory for this session only, not in the project data, so
 // after loading a project the folder has to be picked again to see this.
 
 import { readWavAudio } from './wav.js';
+import { cuesInLoop, gridPoints, slicePoints } from './slicing.js';
 
 // Picked files by path, for this session. Set by main.js when a folder is picked.
 const audioFiles = new Map();
@@ -28,6 +31,9 @@ const SNAP_SECONDS = 0.01; // how far from the pointer to look for a zero crossi
 // Whether dragged markers snap to zero crossings. Screen-only, for this session.
 let snap = true;
 
+// "Slice at transients" sensitivity, 0–100. Screen-only, for this session.
+let sensitivity = 50;
+
 // The audio of the sample being shown (only one, to save memory), as
 // { path, promise }. Cleared when a folder is picked (files may have changed).
 let cached = null;
@@ -41,7 +47,8 @@ let view = null;
 
 // `onChange` is called while a marker is dragged (to update the export);
 // `onDragEnd` after it's dropped (to update the table's number boxes).
-export function renderWaveform(container, sample, onChange, onDragEnd) {
+// `slicing` is the sample name's slice settings, or null.
+export function renderWaveform(container, sample, onChange, onDragEnd, slicing = null) {
   const file = audioFiles.get(sample.path);
   if (!file) {
     container.textContent = 'Pick the sample folder to see the waveform.';
@@ -58,7 +65,7 @@ export function renderWaveform(container, sample, onChange, onDragEnd) {
       // The box may have been redrawn for another sample while reading.
       if (!container.isConnected) return;
       if (view?.path !== sample.path) view = { path: sample.path, start: 0, length: audio.frames };
-      const redraw = () => draw(container, sample, audio, redraw, onChange, onDragEnd);
+      const redraw = () => draw(container, sample, audio, redraw, onChange, onDragEnd, slicing);
       // A property, not addEventListener, so redrawing doesn't stack up handlers.
       container.onwheel = (event) => onWheel(event, container, audio, redraw);
       redraw();
@@ -101,7 +108,7 @@ function onWheel(event, container, audio, redraw) {
   redraw();
 }
 
-function draw(container, sample, audio, redraw, onChange, onDragEnd) {
+function draw(container, sample, audio, redraw, onChange, onDragEnd, slicing) {
   const { frames } = audio;
   const lanes = audio.channels.length;
   const waveHeight = lanes * LANE_HEIGHT;
@@ -172,24 +179,51 @@ function draw(container, sample, audio, redraw, onChange, onDragEnd) {
   // Markers. Each is limited so markers can't cross: trim outside the loop,
   // loop start before loop end, everything inside the file.
   const last = frames - 1;
+  const field = (name) => (frame) => {
+    sample[name] = frame;
+  };
   const markers = [
-    { field: 'start', label: 'Trim start', at: start, min: () => 0, max: () => Math.min(sample.end ?? last, loopOn() ? sample.loopStart : last) - 1 },
-    { field: 'end', label: 'Trim end', at: end, min: () => Math.max(sample.start ?? 0, loopOn() ? sample.loopEnd : 0) + 1, max: () => last },
+    { kind: 'trim', set: field('start'), label: 'Trim start', at: start, min: () => 0, max: () => Math.min(sample.end ?? last, loopOn() ? sample.loopStart : last) - 1 },
+    { kind: 'trim', set: field('end'), label: 'Trim end', at: end, min: () => Math.max(sample.start ?? 0, loopOn() ? sample.loopEnd : 0) + 1, max: () => last },
   ];
   if (loopOn()) {
     markers.push(
       // The crossfade is taken from before loop start, so it must fit there
       // and inside the loop.
-      { field: 'loopStart', label: 'Loop start', at: sample.loopStart, min: () => Math.max(sample.start ?? 0, fade()), max: () => sample.loopEnd - Math.max(fade(), 1) },
-      { field: 'loopEnd', label: 'Loop end', at: sample.loopEnd, min: () => sample.loopStart + Math.max(fade(), 1), max: () => sample.end ?? last },
+      { kind: 'loop', set: field('loopStart'), label: 'Loop start', at: sample.loopStart, min: () => Math.max(sample.start ?? 0, fade()), max: () => sample.loopEnd - Math.max(fade(), 1) },
+      { kind: 'loop', set: field('loopEnd'), label: 'Loop end', at: sample.loopEnd, min: () => sample.loopStart + Math.max(fade(), 1), max: () => sample.end ?? last },
     );
   }
-  for (const marker of markers) {
+  // Slice markers stay in order, each between its neighbours (and inside the
+  // trim). Without markers, dashed lines show where the plugin will cut.
+  const sliceMarkers = [];
+  if (slicing) {
+    if (Array.isArray(sample.slices)) {
+      sample.slices.forEach((at, i) => {
+        sliceMarkers.push({
+          kind: 'slice',
+          index: i,
+          set: (frame) => {
+            sample.slices[i] = frame;
+          },
+          label: `Slice ${i + 2}`,
+          at,
+          min: () => (i > 0 ? sample.slices[i - 1] : start) + 1,
+          max: () => (i < sample.slices.length - 1 ? sample.slices[i + 1] : end) - 1,
+        });
+      });
+    } else {
+      for (const at of slicePoints(sample, slicing)?.points ?? []) {
+        svg.append(svgElement('line', { x1: x(at), x2: x(at), y1: 0, y2: waveHeight, class: 'wave-slice-auto' }));
+      }
+    }
+  }
+  for (const marker of [...sliceMarkers, ...markers]) {
     const mx = x(marker.at);
-    const kind = marker.field.startsWith('loop') ? 'loop' : 'trim';
-    const group = svgElement('g', { class: `wave-marker wave-marker-${kind}` });
+    const group = svgElement('g', { class: `wave-marker wave-marker-${marker.kind}` });
+    if (marker.kind === 'slice') group.dataset.slice = marker.index;
     group.append(
-      svgElement('title', {}, `${marker.label}: frame ${marker.at} (drag to move)`),
+      svgElement('title', {}, `${marker.label}: frame ${marker.at} (drag to move${marker.kind === 'slice' ? ', double-click to remove' : ''})`),
       svgElement('line', { x1: mx, x2: mx, y1: 0, y2: waveHeight, class: 'wave-marker-line' }),
       svgElement('rect', { x: mx - HIT_WIDTH / 2, y: 0, width: HIT_WIDTH, height: waveHeight, class: 'wave-marker-hit' }),
     );
@@ -197,7 +231,152 @@ function draw(container, sample, audio, redraw, onChange, onDragEnd) {
     svg.append(group);
   }
 
-  container.replaceChildren(toolbar(frames, markers, redraw), svg, overview(frames));
+  const changed = () => {
+    redraw();
+    onChange();
+    onDragEnd();
+  };
+  if (slicing) {
+    // Double-click a slice marker to remove it, or the waveform to add one.
+    svg.addEventListener('dblclick', (event) => {
+      const hit = event.target.closest('[data-slice]');
+      if (hit) {
+        sample.slices.splice(Number(hit.dataset.slice), 1);
+        // No markers left: back to the cue points or the grid.
+        if (sample.slices.length === 0) sample.slices = null;
+      } else {
+        const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(svg.getScreenCTM().inverse());
+        if (point.y > waveHeight) return;
+        let frame = Math.round(view.start + (point.x / WIDTH) * view.length);
+        if (snap) frame = nearestZeroCrossing(audio, frame, null, Math.round(SNAP_SECONDS * sample.sampleRate));
+        if (frame <= start || frame >= end) return;
+        const slices = Array.isArray(sample.slices) ? sample.slices : [];
+        if (slices.includes(frame)) return;
+        sample.slices = [...slices, frame].sort((a, b) => a - b);
+      }
+      changed();
+    });
+  }
+
+  container.replaceChildren(
+    toolbar(frames, markers, redraw),
+    ...(slicing ? [sliceToolbar(sample, audio, slicing, start, end, changed)] : []),
+    svg,
+    overview(frames),
+  );
+}
+
+// Buttons that set the slice markers: from the grid, from the file's cue
+// points, or at the drum hits (with a sensitivity slider that redoes it
+// live), or clear them (the plugin then uses the cue points or the grid).
+function sliceToolbar(sample, audio, slicing, start, end, changed) {
+  const bar = document.createElement('div');
+  bar.className = 'wave-toolbar';
+  const button = (text, title, disabled, action) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = text;
+    b.title = title;
+    b.disabled = disabled;
+    b.addEventListener('click', () => {
+      action();
+      changed();
+    });
+    return b;
+  };
+  const atTransients = () => {
+    const points = detectTransients(audio, start, end, sensitivity, sample.sampleRate);
+    sample.slices = points.length > 0 ? points : null;
+  };
+  const slider = document.createElement('input');
+  slider.type = 'range';
+  slider.min = 0;
+  slider.max = 100;
+  slider.value = sensitivity;
+  slider.title = 'Sensitivity: higher finds quieter hits';
+  slider.addEventListener('input', () => {
+    sensitivity = Number(slider.value);
+    atTransients();
+    changed();
+  });
+  const grid = gridPoints(sample, slicing);
+  const cues = cuesInLoop(sample);
+  const count = Array.isArray(sample.slices) ? `${sample.slices.length + 1} slices (markers)` : 'no markers: the plugin uses the cue points or the grid (dashed)';
+  bar.append(
+    'Slice markers: ',
+    button('From grid', `Markers every ${slicing.grid} of the loop's length`, grid === null, () => {
+      sample.slices = grid.length > 0 ? grid : null;
+    }),
+    button('From cue points', 'Markers at the cue points saved in the file', cues === null || cues.length === 0, () => {
+      sample.slices = [...cues];
+    }),
+    button('At drum hits', 'Markers where the level jumps (transients); the slider sets how sensitive it is', false, atTransients),
+    ' Sensitivity ',
+    slider,
+    ' ',
+    button('Clear', 'Remove every marker', !Array.isArray(sample.slices), () => {
+      sample.slices = null;
+    }),
+    ` ${count}`,
+  );
+  return bar;
+}
+
+// Finds the drum hits (transients) between `start` and `end`: places where
+// the level jumps up. The level is measured in short overlapping windows of
+// the channels' sum; a window whose level is a set number of dB above the
+// quietest of the few before it starts a hit. Sensitivity 0–100 sets that
+// rise (18 dB down to 3 dB). Hits closer than 50 ms to the previous one (or
+// to the loop's start or end) are skipped. Each marker goes a little before
+// the hit's first loud frame, so the attack isn't cut, then to the nearest
+// zero crossing before it. Returns sorted frames.
+function detectTransients(audio, start, end, sensitivity, sampleRate) {
+  const sum = channelSum(audio);
+  const WINDOW = 512;
+  const HOP = 128;
+  const LOOK_BACK = 8; // windows (about 23 ms at 44.1 kHz)
+  const rise = 18 - (sensitivity / 100) * 15;
+  const minGap = Math.round(0.05 * sampleRate);
+  const levels = [];
+  for (let from = start; from + WINDOW <= end; from += HOP) {
+    let energy = 0;
+    for (let f = from; f < from + WINDOW; f++) energy += sum[f] * sum[f];
+    levels.push(10 * Math.log10(energy / WINDOW + 1e-12));
+  }
+  const loudest = Math.max(...levels);
+  const points = [];
+  let last = start;
+  let inHit = false;
+  for (let i = 1; i < levels.length; i++) {
+    const before = Math.min(...levels.slice(Math.max(0, i - LOOK_BACK), i));
+    const isHit = levels[i] - before >= rise && levels[i] > loudest - 40;
+    if (isHit && !inHit) {
+      // The hit is inside this window: find its first frame above 30% of the
+      // window's peak, then step back 2 ms.
+      const from = start + i * HOP;
+      let peak = 0;
+      for (let f = from; f < from + WINDOW; f++) peak = Math.max(peak, Math.abs(sum[f]));
+      let onset = from;
+      while (onset < from + WINDOW && Math.abs(sum[onset]) < peak * 0.3) onset++;
+      onset = Math.max(start + 1, onset - Math.round(0.002 * sampleRate));
+      while (onset > start + 1 && Math.sign(sum[onset]) === Math.sign(sum[onset - 1]) && Math.abs(sum[onset]) > 1e-4) onset--;
+      if (onset - last >= minGap && end - onset >= minGap) {
+        points.push(onset);
+        last = onset;
+      }
+    }
+    inHit = isHit;
+  }
+  return points;
+}
+
+// The sum of the channels, worked out once per sample.
+function channelSum(audio) {
+  if (!audio.sum) {
+    audio.sum = new Float32Array(audio.frames);
+    for (const data of audio.channels) for (let f = 0; f < audio.frames; f++) audio.sum[f] += data[f];
+  }
+  return audio.sum;
 }
 
 // Zoom buttons, and "Go to" buttons that centre the view on a marker.
@@ -293,10 +472,10 @@ function startDrag(event, container, sample, audio, marker, redraw, onChange, on
     if (snap) {
       // Loop points both snap to rising crossings, so the audio at loop end
       // runs on smoothly into loop start.
-      const rising = marker.field.startsWith('loop') ? true : null;
+      const rising = marker.kind === 'loop' ? true : null;
       frame = clamp(nearestZeroCrossing(audio, frame, rising, Math.round(SNAP_SECONDS * sample.sampleRate)));
     }
-    sample[marker.field] = frame;
+    marker.set(frame);
     redraw();
     onChange();
   };
@@ -314,11 +493,7 @@ function startDrag(event, container, sample, audio, marker, redraw, onChange, on
 // null for either direction. For several channels their sum is used. A
 // crossing lies between two frames; the one nearer zero is returned.
 function nearestZeroCrossing(audio, frame, rising, reach) {
-  if (!audio.sum) {
-    audio.sum = new Float32Array(audio.frames);
-    for (const data of audio.channels) for (let f = 0; f < audio.frames; f++) audio.sum[f] += data[f];
-  }
-  const s = audio.sum;
+  const s = channelSum(audio);
   const crossesAt = (f) => {
     if (f < 1 || f >= audio.frames) return null;
     const up = s[f - 1] < 0 && s[f] >= 0;

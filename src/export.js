@@ -42,7 +42,7 @@ import { articulationOf, articulationVolume, getZones, isExportable, isRelease, 
 import { midiToNoteName } from './filename.js';
 import { CURVE_DEFAULTS } from './project.js';
 import { checkKeyColors } from './keycolors.js';
-import { checkSlicing, sliceAttributes, sliceSettings } from './slicing.js';
+import { checkSlicing, sliceAttributes, sliceSettings, slicesAttribute } from './slicing.js';
 import { EFFECT_KINDS, NOTE_EFFECTS_TAG, effectTypes, isImpulseResponseFile, visibleParams } from './effects.js';
 import { CONTROL_STYLES, MIN_UI_HEIGHT, layoutControls, ownerTitle, resolveTarget } from './ui.js';
 import { MODULATOR_KINDS, MOD_BEHAVIORS, canTargetEffects, resolveModTarget, visibleFields } from './modulators.js';
@@ -99,6 +99,8 @@ export function buildPresetXml(project) {
         if (needsLength) line += ` seqLength="${zone.length}"`;
         if (s.start !== null) line += ` start="${s.start}"`;
         if (s.end !== null) line += ` end="${s.end}"`;
+        // Slice markers (docs: slices on <sample>; tested with SliceTest E2).
+        if (sliceSettings(project, s.name)) line += slicesAttribute(s);
         if (s.loopEnabled) {
           line += ` loopEnabled="true" loopStart="${s.loopStart}" loopEnd="${s.loopEnd}"`;
           if (s.loopCrossfade > 0) line += ` loopCrossfade="${s.loopCrossfade}"`;

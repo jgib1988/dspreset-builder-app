@@ -156,6 +156,9 @@ export function createSample({ path, sizeBytes, info, readError, parsed, parseEr
     // The file's cue points in frames ([] if none; null if not read, e.g. a
     // project saved before they were read). Used as slice points (slicing.js).
     cuePoints: info ? info.cuePoints : null,
+    // Slice markers set on the waveform, in frames, sorted (docs: slices on
+    // <sample>); null to let the plugin use the cue points or the grid.
+    slices: null,
     readError,
     name: parsed ? parsed.name : null,
     rootNote: parsed ? parsed.rootNote : null, // can be changed in the grid

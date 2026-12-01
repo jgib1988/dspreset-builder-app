@@ -263,6 +263,22 @@ td.muted {
   text-anchor: middle;
 }
 
+.preview-label-left {
+  fill: #fff;
+  font-size: 11px;
+}
+
+/* Free elements (elements.js): dragged like panels. */
+.preview-element {
+  cursor: move;
+}
+
+.preview-element-box {
+  fill: #444;
+  stroke: #999;
+  stroke-dasharray: 4 3;
+}
+
 .preview-warning {
   fill: #ff6b6b;
   font-size: 16px;

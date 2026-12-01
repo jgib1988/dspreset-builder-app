@@ -78,9 +78,10 @@ export function createProject(folderName) {
     // position, keyed 'global', 'amp' or the effect id, e.g. { amp: { x: 8, y: 8 } }.
     // width and height: the window size in UI pixels (docs: <ui width height>).
     // keyColors: coloured key ranges on the plugin's keyboard (keycolors.js).
+    // elements: free images, text, lines and oscilloscopes (elements.js).
     // bgImage, coverArt: paths of images in the folder, or '' for none (docs:
     // bgImage and coverArt on <ui>).
-    ui: { bgColor: 'FF2A2A2A', width: 812, height: 375, controls: [], positions: null, keyColors: [], bgImage: '', coverArt: '' },
+    ui: { bgColor: 'FF2A2A2A', width: 812, height: 375, controls: [], positions: null, keyColors: [], bgImage: '', coverArt: '', elements: [] },
     // The PNG and JPEG files in the picked folder (paths), for the background
     // image and cover art menus. Updated every time the folder is picked.
     imageFiles: [],

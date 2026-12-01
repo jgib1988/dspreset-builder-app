@@ -42,6 +42,7 @@ import { articulationOf, articulationVolume, getZones, isExportable, isRelease, 
 import { midiToNoteName } from './filename.js';
 import { CURVE_DEFAULTS } from './project.js';
 import { checkKeyColors } from './keycolors.js';
+import { checkElements, elementLines } from './elements.js';
 import { checkSlicing, isSliceMode, sliceAttributes, sliceSettings, slicesAttribute } from './slicing.js';
 import { EFFECT_KINDS, NOTE_EFFECTS_TAG, effectTypes, isImpulseResponseFile, visibleParams } from './effects.js';
 import { CONTROL_STYLES, MIN_UI_HEIGHT, layoutControls, ownerTitle, resolveTarget } from './ui.js';
@@ -62,7 +63,7 @@ export function buildPresetXml(project) {
   ];
   // The window with controls, keyboard colours and images. Left out when there are none.
   const ui = project.ui;
-  if (ui.controls.length > 0 || ui.keyColors.length > 0 || ui.bgImage || ui.coverArt) lines.push(...uiLines(project));
+  if (ui.controls.length > 0 || ui.elements.length > 0 || ui.keyColors.length > 0 || ui.bgImage || ui.coverArt) lines.push(...uiLines(project));
   const articulations = usedArticulations(project);
   const mixLayers = usedMixLayers(project);
   // Tags that don't start with the defaults (enabled, volume 1, no voice limit).
@@ -433,6 +434,8 @@ function uiLines(project) {
       (project.ui.coverArt ? ` coverArt="${escapeXml(project.ui.coverArt)}"` : '') +
       '>',
     '    <tab name="main">',
+    // Elements behind the panels come first: later elements are drawn on top.
+    ...elementLines(project, false, escapeXml),
   ];
   for (const panel of layoutControls(project).panels) {
     const titleWidth = panel.width - 12 - (panel.button ? panel.button.width + 6 : 0);
@@ -492,6 +495,7 @@ function uiLines(project) {
       );
     }
   }
+  lines.push(...elementLines(project, true, escapeXml));
   lines.push('    </tab>');
   // Keyboard colours (docs: <keyboard> with one <color> per range).
   if (project.ui.keyColors.length > 0) {
@@ -739,6 +743,7 @@ export function checkPreset(project, xml) {
   });
   problems.push(...checkControls(project));
   problems.push(...checkKeyColors(project));
+  problems.push(...checkElements(project));
   problems.push(...checkSlicing(project));
   // Images must be in the picked folder, like samples.
   for (const [key, label] of [['bgImage', 'Background image'], ['coverArt', 'Cover art']]) {

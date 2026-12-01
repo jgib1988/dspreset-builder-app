@@ -17,6 +17,7 @@ import { articulationLabel, articulationVolume, mixLayerLabel, mixLayerSettings,
 import { MODULATOR_BINDINGS, MODULATOR_KINDS, visibleFields } from './modulators.js';
 import { ARP_NUMBERS, ARP_ORDERS } from './arpeggiator.js';
 import { SLICE_GAPS, SLICE_GRIDS, sliceSettings } from './slicing.js';
+import { elementPreviewNodes, moveElement, renderElementsEditor } from './elements.js';
 
 // The window size is project.ui.width/height (new projects: the docs'
 // recommended 812 × 375). The plugin never shows the window shorter than 375
@@ -943,7 +944,7 @@ export function renderControlsEditor(container, project, onChange) {
   hint.className = 'hint';
   hint.textContent =
     controls.length === 0
-      ? 'No controls yet. Without controls or keyboard colours, the preset has no custom window.'
+      ? 'No controls yet. Without controls, elements or keyboard colours, the preset has no custom window.'
       : project.ui.positions === null
         ? 'Controls are placed automatically: Global, Glide, Amp envelope, Articulation, Mixer, each effect in chain order, each modulator, then the arpeggiator and sequences. Drag a panel in the preview to move it.'
         : 'Drag a panel in the preview to move it. New panels go into the first free space.';
@@ -1039,7 +1040,8 @@ export function renderControlsEditor(container, project, onChange) {
   });
   styleRow.append('Set all knobs and sliders to: ', allStyle, ' ', applyStyle);
 
-  container.replaceChildren(colourRow, sizeHint, imageRow, imageHint, hint, table, addRow, styleRow, preview, resetRow);
+  const elements = renderElementsEditor(project, redrawPreview, rerender, onChange);
+  container.replaceChildren(colourRow, sizeHint, imageRow, imageHint, hint, table, addRow, styleRow, preview, resetRow, elements);
 }
 
 // Controls are added automatically (and can then be removed in the list):
@@ -1272,6 +1274,8 @@ function drawPreview(svg, project, onDragEnd) {
     ...(imageUrl(project.ui.bgImage)
       ? [make('image', { href: imageUrl(project.ui.bgImage), x: 0, y: -TOP_BAR_HEIGHT, width, height, preserveAspectRatio: 'none' })]
       : []),
+    // Free elements behind the panels (elements.js).
+    ...elementPreviewNodes(project, false, make, imageUrl, (event, element) => startElementDrag(event, svg, project, element, onDragEnd)),
     // Where the plugin's keyboard covers the interface at its smallest size.
     make('rect', { x: 0, y: top, width, height: height - top, class: 'preview-keyboard' }),
     make('text', { x: width / 2, y: top + 18, class: 'preview-keyboard-label' }, "The plugin's keyboard covers this"),
@@ -1319,7 +1323,33 @@ function drawPreview(svg, project, onDragEnd) {
     }
     children.push(group);
   }
+  children.push(...elementPreviewNodes(project, true, make, imageUrl, (event, element) => startElementDrag(event, svg, project, element, onDragEnd)));
   svg.replaceChildren(...children);
+}
+
+// Screen pixels → UI pixels (the preview is scaled to fit the page).
+function toUiPoint(svg, e) {
+  const point = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+  return { x: point.x, y: point.y };
+}
+
+// Dragging a free element: whole pixels, no grid, kept inside the window.
+function startElementDrag(event, svg, project, element, onDragEnd) {
+  event.preventDefault();
+  const start = toUiPoint(svg, event);
+  const origin = { ...element };
+  const move = (e) => {
+    const now = toUiPoint(svg, e);
+    moveElement(element, origin, Math.round(now.x - start.x), Math.round(now.y - start.y), project.ui);
+    drawPreview(svg, project, onDragEnd);
+  };
+  const end = () => {
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', end);
+    onDragEnd();
+  };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', end);
 }
 
 // Dragging a panel: the first drag pins every panel where it is (so nothing
@@ -1328,11 +1358,7 @@ function drawPreview(svg, project, onDragEnd) {
 function startDrag(event, svg, project, panel, onDragEnd) {
   event.preventDefault();
   if (project.ui.positions === null) freezePositions(project);
-  // Screen pixels → UI pixels (the preview is scaled to fit the page).
-  const toUi = (e) => {
-    const point = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
-    return { x: point.x, y: point.y };
-  };
+  const toUi = (e) => toUiPoint(svg, e);
   const start = toUi(event);
   const origin = { x: panel.x, y: panel.y };
   const clamp = (value, max) => Math.min(Math.max(value, 0), max);

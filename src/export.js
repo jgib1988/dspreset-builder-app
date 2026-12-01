@@ -43,6 +43,7 @@ import { midiToNoteName } from './filename.js';
 import { CURVE_DEFAULTS } from './project.js';
 import { checkKeyColors } from './keycolors.js';
 import { checkElements, elementLines } from './elements.js';
+import { checkKnobImage, knobImageAttributes, usesKnobImage } from './knobimage.js';
 import { checkSlicing, isSliceMode, sliceAttributes, sliceSettings, slicesAttribute } from './slicing.js';
 import { EFFECT_KINDS, NOTE_EFFECTS_TAG, effectTypes, isImpulseResponseFile, visibleParams } from './effects.js';
 import { CONTROL_STYLES, MIN_UI_HEIGHT, layoutControls, ownerTitle, resolveTarget } from './ui.js';
@@ -487,7 +488,9 @@ function uiLines(project) {
         `      <labeled-knob x="${x}" y="${y}" width="${width}" height="${height}"` +
           ` label="${escapeXml(control.label)}" parameterName="${escapeXml(parameterName)}"` +
           ` valueType="${valueType}" minValue="${min}" maxValue="${max}" value="${value}"` +
-          ` textColor="FFFFFFFF"${style ? ` style="${style}"` : ''}>`,
+          ' textColor="FFFFFFFF"' +
+          (usesKnobImage(project, control) ? knobImageAttributes(project, escapeXml) : style ? ` style="${style}"` : '') +
+          '>',
         ...knobBindingTargets(project, target).map(
           (where) => `        <binding ${where} parameter="${target.parameter}" ${translation}/>`,
         ),
@@ -744,6 +747,7 @@ export function checkPreset(project, xml) {
   problems.push(...checkControls(project));
   problems.push(...checkKeyColors(project));
   problems.push(...checkElements(project));
+  problems.push(...checkKnobImage(project));
   problems.push(...checkSlicing(project));
   // Images must be in the picked folder, like samples.
   for (const [key, label] of [['bgImage', 'Background image'], ['coverArt', 'Cover art']]) {

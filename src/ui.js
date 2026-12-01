@@ -18,6 +18,7 @@ import { MODULATOR_BINDINGS, MODULATOR_KINDS, visibleFields } from './modulators
 import { ARP_NUMBERS, ARP_ORDERS } from './arpeggiator.js';
 import { SLICE_GAPS, SLICE_GRIDS, sliceSettings } from './slicing.js';
 import { elementPreviewNodes, moveElement, renderElementsEditor } from './elements.js';
+import { knobImageNode, renderKnobImageEditor, usesKnobImage } from './knobimage.js';
 
 // The window size is project.ui.width/height (new projects: the docs'
 // recommended 812 × 375). The plugin never shows the window shorter than 375
@@ -1041,7 +1042,8 @@ export function renderControlsEditor(container, project, onChange) {
   styleRow.append('Set all knobs and sliders to: ', allStyle, ' ', applyStyle);
 
   const elements = renderElementsEditor(project, redrawPreview, rerender, onChange);
-  container.replaceChildren(colourRow, sizeHint, imageRow, imageHint, hint, table, addRow, styleRow, preview, resetRow, elements);
+  const knobImage = renderKnobImageEditor(project, imageUrl, rerender, onChange);
+  container.replaceChildren(colourRow, sizeHint, imageRow, imageHint, hint, table, addRow, styleRow, knobImage, preview, resetRow, elements);
 }
 
 // Controls are added automatically (and can then be removed in the list):
@@ -1310,7 +1312,19 @@ function drawPreview(svg, project, onDragEnd) {
     }
     for (const k of panel.knobs) {
       const style = k.control.style;
-      if (style === 'knob' || style === 'small') {
+      const skin = usesKnobImage(project, k.control) ? imageUrl(project.ui.knobImage.path) : null;
+      if (skin) {
+        // The knob image's frame for the starting value, square, under the label.
+        const side = Math.min(k.width, k.height - 18);
+        const { minValue: min, maxValue: max } = k.control;
+        const value = resolveTarget(project, k.control)?.value;
+        const position = !(Number.isFinite(value) && max !== min)
+          ? 0
+          : k.control.scale === 'log' && min > 0 && value > 0
+            ? Math.log(value / min) / Math.log(max / min)
+            : (value - min) / (max - min);
+        group.append(knobImageNode(project, make, skin, { x: k.x + (k.width - side) / 2, y: k.y + 18, width: side, height: side }, position));
+      } else if (style === 'knob' || style === 'small') {
         // Below the label, filling the rest of the control (r 22 for a 70 × 80 knob).
         const r = Math.min(k.width - 26, k.height - 36) / 2;
         group.append(make('circle', { cx: k.x + k.width / 2, cy: k.y + 18 + (k.height - 18) / 2, r, class: 'preview-control' }));

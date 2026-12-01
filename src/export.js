@@ -42,7 +42,7 @@ import { articulationOf, articulationVolume, getZones, isExportable, isRelease, 
 import { midiToNoteName } from './filename.js';
 import { CURVE_DEFAULTS } from './project.js';
 import { checkKeyColors } from './keycolors.js';
-import { checkSlicing, sliceAttributes, sliceSettings, slicesAttribute } from './slicing.js';
+import { checkSlicing, isSliceMode, sliceAttributes, sliceSettings, slicesAttribute } from './slicing.js';
 import { EFFECT_KINDS, NOTE_EFFECTS_TAG, effectTypes, isImpulseResponseFile, visibleParams } from './effects.js';
 import { CONTROL_STYLES, MIN_UI_HEIGHT, layoutControls, ownerTitle, resolveTarget } from './ui.js';
 import { MODULATOR_KINDS, MOD_BEHAVIORS, canTargetEffects, resolveModTarget, visibleFields } from './modulators.js';
@@ -100,7 +100,7 @@ export function buildPresetXml(project) {
         if (s.start !== null) line += ` start="${s.start}"`;
         if (s.end !== null) line += ` end="${s.end}"`;
         // Slice markers (docs: slices on <sample>; tested with SliceTest E2).
-        if (sliceSettings(project, s.name)) line += slicesAttribute(s);
+        if (isSliceMode(sliceSettings(project, s.name)?.mode)) line += slicesAttribute(s);
         if (s.loopEnabled) {
           line += ` loopEnabled="true" loopStart="${s.loopStart}" loopEnd="${s.loopEnd}"`;
           if (s.loopCrossfade > 0) line += ` loopCrossfade="${s.loopCrossfade}"`;
@@ -187,8 +187,9 @@ function presetGroups(project) {
           (release ? releaseAttributes : '') +
           (legato ? ` trigger="${trigger}"` : '') +
           (mixLayer > 0 ? mixLayerAttributes(project, mixLayer, release) : '');
-        // Names with slicing get groups of their own, carrying the slice
-        // settings (docs: on <group>; tested with SliceTest H), e.g. "v1 Break".
+        // Names with slicing or stretching get groups of their own, carrying
+        // the settings (docs: on <group>; tested with SliceTest H and
+        // StretchTest), e.g. "v1 Break".
         const sliced = (zone) => sliceSettings(project, zone[0].name) !== null;
         groups.push(
           ...layerGroups(inSet.filter((zone) => !sliced(zone)), suffix, attributes).map((group) => ({ ...group, release, mixLayer, sliceName: null })),

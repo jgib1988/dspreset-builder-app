@@ -1,5 +1,10 @@
-// The Slicing section: for each sample name, whether its loops are sliced
-// (docs: sampleMode on <sample>/<group>, "Slice Stretch" and "Slice Keys").
+// The Stretch and slicing section: for each sample name, how it's played
+// (docs: sampleMode on <sample>/<group>, "Slice Stretch", "Slice Keys" and
+// "Spectral Stretch and Solo Stretch").
+// - Spectral stretch / solo stretch: every key plays the sample at its own
+//   length (only the pitch changes); with beats or originalTempo the length
+//   follows the host's tempo instead. Solo stretch is for one pitched voice.
+//   Need Decent Sampler 1.42. Tested with StretchTest A–G.
 // - Slice stretch: the loop plays in time with the host's tempo; the key
 //   sets the pitch. Needs Decent Sampler 1.37.
 // - Slice keys: one slice per key from the zone's low note, each at its own
@@ -17,18 +22,34 @@ export const SLICE_MODES = [
   ['', 'normal'],
   ['slice_stretch', 'slice stretch (follows tempo)'],
   ['slice_keys', 'slice keys (one slice per key)'],
+  ['spectral_stretch', 'spectral stretch (same length on every key)'],
+  ['solo_stretch', 'solo stretch (same length, one pitched voice)'],
 ];
+
+// Whether a mode cuts the sample into slices (grid, gaps, slice envelope,
+// slice markers and controls only apply then).
+export function isSliceMode(mode) {
+  return mode === 'slice_stretch' || mode === 'slice_keys';
+}
 export const SLICE_GRIDS = ['1/4', '1/8', '1/16', '1/32'];
 export const SLICE_GAPS = [
   ['off', 'Off'],
   ['forward', 'Forward'],
   ['back_and_forth', 'Back and forth'],
 ];
-const LENGTHS = [
+const SLICE_LENGTHS = [
   ['beats', 'Beats'],
   ['tempo', 'Original tempo (BPM)'],
   ['guess', 'Let the plugin guess'],
 ];
+// The stretch modes guess nothing (docs): without beats or originalTempo the
+// sample keeps its own length.
+const STRETCH_LENGTHS = [
+  ['own', 'Own length'],
+  ['beats', 'Follows tempo: beats'],
+  ['tempo', 'Follows tempo: original tempo (BPM)'],
+];
+const lengthsFor = (mode) => (isSliceMode(mode) ? SLICE_LENGTHS : STRETCH_LENGTHS);
 
 // A name's settings, or null when it plays normally.
 export function sliceSettings(project, name) {
@@ -37,15 +58,23 @@ export function sliceSettings(project, name) {
 
 function newSettings(mode) {
   // The docs' defaults: grid 1/16, gaps forward, envelope 100.
-  return { mode, length: 'beats', beats: 8, originalTempo: 120, grid: '1/16', gaps: 'forward', envelope: 100 };
+  return { mode, length: isSliceMode(mode) ? 'beats' : 'own', beats: 8, originalTempo: 120, grid: '1/16', gaps: 'forward', envelope: 100 };
+}
+
+// After a mode change, keeps the length choice one the new mode offers.
+function fitLength(settings) {
+  if (!lengthsFor(settings.mode).some(([value]) => value === settings.length)) {
+    settings.length = isSliceMode(settings.mode) ? 'beats' : 'own';
+  }
 }
 
 // The attributes for a name's groups. Defaults aren't written; Gaps doesn't
-// apply to slice keys.
+// apply to slice keys, and nothing about slices to the stretch modes.
 export function sliceAttributes(settings) {
   let attributes = ` sampleMode="${settings.mode}"`;
   if (settings.length === 'beats') attributes += ` beats="${settings.beats}"`;
   if (settings.length === 'tempo') attributes += ` originalTempo="${settings.originalTempo}"`;
+  if (!isSliceMode(settings.mode)) return attributes;
   if (settings.grid !== '1/16') attributes += ` sliceGrid="${settings.grid}"`;
   if (settings.mode === 'slice_stretch' && settings.gaps !== 'forward') attributes += ` sliceLoopMode="${settings.gaps}"`;
   if (settings.envelope !== 100) attributes += ` sliceEnvelope="${settings.envelope}"`;
@@ -132,6 +161,16 @@ export function sliceCount(sample, settings) {
 // slices come from.
 function describe(sample, settings) {
   const parts = [];
+  if (!isSliceMode(settings.mode)) {
+    const frames = loopFrames(sample);
+    if (frames === null || !sample.sampleRate) return '';
+    const seconds = frames / sample.sampleRate;
+    if (settings.length === 'own') return `${sample.path}: lasts ${seconds.toFixed(2)} s on every key`;
+    const beats = loopBeats(sample, settings);
+    if (!beats) return '';
+    const tempo = (beats * 60) / seconds;
+    return `${sample.path}: ${beats.toFixed(2)} beats, recorded at ${tempo.toFixed(1)} BPM; lasts ${beats.toFixed(2)} beats at the song's tempo`;
+  }
   const frames = loopFrames(sample);
   const beats = loopBeats(sample, settings);
   if (frames !== null && sample.sampleRate && beats) {
@@ -177,6 +216,10 @@ export function checkSlicing(project) {
     if (settings.length === 'tempo' && !(Number.isFinite(settings.originalTempo) && settings.originalTempo > 0)) {
       problems.push(`${label}: original tempo must be a number above 0`);
     }
+    if (!lengthsFor(settings.mode).some(([value]) => value === settings.length)) {
+      problems.push(`${label}: unknown length setting "${settings.length}"`);
+    }
+    if (!isSliceMode(settings.mode)) continue;
     if (!SLICE_GRIDS.includes(settings.grid)) problems.push(`${label}: unknown grid "${settings.grid}"`);
     if (!SLICE_GAPS.some(([value]) => value === settings.gaps)) problems.push(`${label}: unknown gaps setting "${settings.gaps}"`);
     if (!(Number.isFinite(settings.envelope) && settings.envelope >= 0 && settings.envelope <= 100)) {
@@ -242,8 +285,10 @@ export function renderSlicingEditor(container, project, onChange, onControlsChan
         select(SLICE_MODES, settings?.mode ?? '', (mode) => {
           const wasStretch = settings?.mode === 'slice_stretch';
           if (mode === '') delete project.slicing[name];
-          else if (settings) settings.mode = mode;
-          else project.slicing[name] = newSettings(mode);
+          else if (settings) {
+            settings.mode = mode;
+            fitLength(settings);
+          } else project.slicing[name] = newSettings(mode);
           // Slice controls only work in slice stretch (docs' table).
           if (wasStretch && mode !== 'slice_stretch') removeSliceControls(project, name);
           rerender();
@@ -258,7 +303,7 @@ export function renderSlicingEditor(container, project, onChange, onControlsChan
     details.append(
       field(
         'Length ',
-        select(LENGTHS, settings.length, (length) => {
+        select(lengthsFor(settings.mode), settings.length, (length) => {
           settings.length = length;
           rerender();
           onChange();
@@ -270,7 +315,7 @@ export function renderSlicingEditor(container, project, onChange, onControlsChan
     } else if (settings.length === 'tempo') {
       details.append(' ', numberInput(settings.originalTempo, 0, null, 0.1, (value) => { settings.originalTempo = value; onChange(); }));
     }
-    details.append(
+    if (isSliceMode(settings.mode)) details.append(
       field(
         'Grid ',
         select(SLICE_GRIDS.map((g) => [g, g]), settings.grid, (grid) => {
@@ -291,7 +336,7 @@ export function renderSlicingEditor(container, project, onChange, onControlsChan
         ),
       );
     }
-    details.append(field('Slice envelope ', numberInput(settings.envelope, 0, 100, 1, (value) => { settings.envelope = value; onChange(); })));
+    if (isSliceMode(settings.mode)) details.append(field('Slice envelope ', numberInput(settings.envelope, 0, 100, 1, (value) => { settings.envelope = value; onChange(); })));
     if (settings.mode === 'slice_keys') {
       const fit = document.createElement('button');
       fit.textContent = 'Fit key range';

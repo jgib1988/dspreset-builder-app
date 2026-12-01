@@ -17,7 +17,7 @@
 import { articulationOf, getZones, mixLayerLabel, mixLayerOf, sampleKind, zoneKey } from './mapping.js';
 import { midiToNoteName } from './filename.js';
 import { renderLoopEditor } from './loops.js';
-import { sliceSettings } from './slicing.js';
+import { isSliceMode, sliceSettings } from './slicing.js';
 import { renderLevelEditor } from './levels.js';
 import { renderMultiEditor } from './multiedit.js';
 import { renderLegatoZoneEditor } from './legato.js';
@@ -450,7 +450,8 @@ function renderDetails(details, project, selected, onRootChange, onLoopChange) {
 
   const loopBox = document.createElement('div');
   // A sliced name's waveform also shows its slice markers.
-  renderLoopEditor(loopBox, zone, onLoopChange, sliceSettings(project, zone[0].name));
+  const slicing = sliceSettings(project, zone[0].name);
+  renderLoopEditor(loopBox, zone, onLoopChange, isSliceMode(slicing?.mode) ? slicing : null);
   const levelBox = document.createElement('div');
   renderLevelEditor(levelBox, zone, onLoopChange);
   details.replaceChildren(line, loopBox, levelBox);

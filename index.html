@@ -36,7 +36,7 @@
       <li>Click a section's heading to fold it away.</li>
       <li><strong>Mix layers</strong> play several sample names together on the same keys (e.g. close and room mics), each with its own volume knob in the plugin's Mixer panel, and its own pan, tuning and (optionally) envelope, which can also get knobs in Controls.</li>
       <li><strong>Legato</strong> plays transition samples when you press a key while still holding another (set each sample name to "first note only" or "legato only"), optionally only from certain notes or intervals. Use Choking or Monophonic so the held note stops. <strong>Return to held note</strong> (Sound tab) goes back to a key you are still holding when you let go of the newer one, and <strong>Smooth legato</strong> makes glides carry on the note instead of restarting it.</li>
-      <li><strong>Slicing</strong> (Mapping tab) is for loops such as drum breaks: <strong>slice stretch</strong> plays the loop in time with the song's tempo (the key changes only its pitch), and <strong>slice keys</strong> puts one slice on each key. Set the loop's length in beats. Loops are cut at the WAV's cue points if it has any, otherwise on the grid, unless you place <strong>slice markers</strong> on the waveform under the grid (from the grid, the cue points or the drum hits, then drag, double-click to add or remove). Slice controls can be added in Controls.</li>
+      <li><strong>Spectral stretch</strong> and <strong>solo stretch</strong> (Mapping tab, Stretch and slicing) keep a sample the same length on every key, so only its pitch changes. <strong>Slicing</strong> (same section) is for loops such as drum breaks: <strong>slice stretch</strong> plays the loop in time with the song's tempo (the key changes only its pitch), and <strong>slice keys</strong> puts one slice on each key. Set the loop's length in beats. Loops are cut at the WAV's cue points if it has any, otherwise on the grid, unless you place <strong>slice markers</strong> on the waveform under the grid (from the grid, the cue points or the drum hits, then drag, double-click to add or remove). Slice controls can be added in Controls.</li>
       <li><strong>Sequences</strong> are patterns the instrument plays by itself. Pressing a trigger key (C-1 to B-1 by default) starts one, transposed by that key. Trigger keys don't play samples. A Play button or Play menu (in Controls) plays one from the plugin window instead, with no key held.</li>
       <li>The <strong>Arpeggiator</strong> plays held notes one at a time in a pattern. While it is on, every note goes through it, including sequence notes.</li>
       <li>In <strong>Controls</strong>, the plugin's keyboard covers the bottom of its window (shaded orange in the preview), so keep panels above it. A bigger window (Width, Height) or the Small knob style gives more room. <strong>Keyboard colours</strong> colour keys on the plugin's keyboard (Fill from instrument colours the playable keys and keyswitches); once any are set, the plugin stops highlighting mapped keys itself. A <strong>Background image</strong> (PNG or JPEG in your folder) is stretched over the plugin's whole window, including its top bar, so make it the window's size and see the hint for where the visible part is.</li>
@@ -133,9 +133,15 @@
 
     <section id="slicing-section" hidden>
       <details class="fold" open>
-        <summary><h2>Slicing</h2></summary>
+        <summary><h2>Stretch and slicing</h2></summary>
         <p class="hint">
-          For loops (e.g. drum breaks). <strong>Slice stretch</strong> plays the loop in time with the song's tempo
+          <strong>Spectral stretch</strong> plays the sample at its own length on every key (only the pitch changes),
+          for chords, pads and loops; <strong>solo stretch</strong> does the same for one pitched voice (a solo
+          instrument or singer), keeping its tone and vibrato. Either can instead follow the song's tempo (Follows tempo).
+          Both need Decent Sampler 1.42 and use more processor time than normal playback.
+        </p>
+        <p class="hint">
+          Slicing is for loops (e.g. drum breaks). <strong>Slice stretch</strong> plays the loop in time with the song's tempo
           (120 BPM in the standalone app); the key you play changes only its pitch. <strong>Slice keys</strong> puts one
           slice on each key from the zone's low note. Set the loop's length in beats (or the tempo it was recorded at).
           The loop is cut at the WAV file's cue points if it has any, otherwise on the grid. Gaps fills the space when a

@@ -16,7 +16,7 @@ import { renderSequencesEditor } from './sequences.js';
 import { renderArpeggiatorEditor } from './arpeggiator.js';
 import { renderEffectsEditor } from './effects.js';
 import { renderModulatorsEditor } from './modulators.js';
-import { addControl, renderControlsEditor } from './ui.js';
+import { addControl, renderControlsEditor, setImageFiles } from './ui.js';
 import { renderKeyColorsEditor } from './keycolors.js';
 import { projectFromJson, projectToJson } from './save.js';
 import { findWarnings } from './validate.js';
@@ -93,6 +93,7 @@ pickButton.addEventListener('click', async () => {
   // Kept in memory (this session only) so waveforms can be drawn.
   setAudioFiles(picked.files);
   clearWaveformCache();
+  setImageFiles(picked.images); // for the background image in the Controls preview
   // Volume, envelope, effects, controls, release samples, key switches and
   // choke groups are instrument settings, not part of the mapping, so they survive
   // re-picking the folder.
@@ -137,6 +138,7 @@ pickButton.addEventListener('click', async () => {
   } else {
     addControl(project, null, 'volume'); // a new instrument starts with a Volume control
   }
+  project.imageFiles = picked.images.map(({ path }) => path);
 
   for (const { path, file } of picked.files) {
     let info = null;
@@ -247,6 +249,7 @@ async function loadProjectFile(file) {
   project = loaded.project;
   // The loaded project may be a different folder: waveforms need a re-pick.
   setAudioFiles([]);
+  setImageFiles([]);
   render();
   const when = loaded.savedAt ? ` (saved ${loaded.savedAt.toLocaleString()})` : '';
   summary.textContent += `. Loaded from ${file.name}${when}.`;

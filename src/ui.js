@@ -28,6 +28,31 @@ export const MIN_UI_HEIGHT = 375;
 // 375, 400 and 600 high with SizeTest O–Q). Controls below this line can be
 // hidden.
 export const KEYBOARD_HEIGHT = 160;
+// The picked folder's images by path, for this session only (like the audio
+// in waveform.js), so the preview can show the background image. Read
+// locally, never uploaded. After loading a project, the folder has to be
+// picked again to see it.
+const imageFiles = new Map();
+const imageUrls = new Map();
+export function setImageFiles(images) {
+  for (const url of imageUrls.values()) URL.revokeObjectURL(url);
+  imageFiles.clear();
+  imageUrls.clear();
+  for (const { path, file } of images) imageFiles.set(path, file);
+}
+function imageUrl(path) {
+  if (!imageFiles.has(path)) return null;
+  if (!imageUrls.has(path)) imageUrls.set(path, URL.createObjectURL(imageFiles.get(path)));
+  return imageUrls.get(path);
+}
+
+// The background image (bgImage) covers the plugin's whole window, including
+// its top bar (BROWSE, VOLUME…), but controls start below that bar. So at the
+// smallest window the image is drawn this many UI pixels higher than the
+// controls: image row = UI row + 50 (measured from a plugin screenshot of
+// ImageTest H at the smallest window).
+export const TOP_BAR_HEIGHT = 50;
+
 export function keyboardTop(ui) {
   return ui.height - KEYBOARD_HEIGHT;
 }
@@ -800,6 +825,46 @@ export function renderControlsEditor(container, project, onChange) {
   heightLabel.className = 'effect-field';
   heightLabel.append('Height ', sizeInput('height', MIN_UI_HEIGHT));
   colourRow.append(colourLabel, widthLabel, heightLabel);
+  // Background image and cover art (docs: bgImage, coverArt on <ui>): any
+  // PNG or JPEG in the picked folder, by its path relative to the folder.
+  const imageRow = document.createElement('p');
+  const imageSelect = (key, labelText) => {
+    const select = document.createElement('select');
+    select.append(new Option('(none)', ''));
+    for (const path of project.imageFiles) select.append(new Option(path, path));
+    // A saved choice that's no longer in the folder stays listed (the export
+    // check reports it).
+    if (project.ui[key] && !project.imageFiles.includes(project.ui[key])) {
+      select.append(new Option(`${project.ui[key]} (not found)`, project.ui[key]));
+    }
+    select.value = project.ui[key];
+    select.addEventListener('change', () => {
+      project.ui[key] = select.value;
+      rerender(); // the hint and preview depend on it
+      onChange();
+    });
+    const label = document.createElement('label');
+    label.className = 'effect-field';
+    label.append(labelText, select);
+    return label;
+  };
+  imageRow.append(imageSelect('bgImage', 'Background image '), imageSelect('coverArt', 'Cover art '));
+  const imageHint = document.createElement('p');
+  imageHint.className = 'hint';
+  const missingPreview = project.ui.bgImage && !imageFiles.has(project.ui.bgImage)
+    ? ' Pick the folder again to see the image in the preview.'
+    : '';
+  imageHint.textContent =
+    (project.imageFiles.length === 0
+      ? 'To use a background image or cover art, put PNG or JPEG files in the instrument folder and pick it again. '
+      : '') +
+    'The plugin stretches the background image over its whole window, including its top bar: the top ' +
+    `${TOP_BAR_HEIGHT} pixels of the image sit behind the bar and the bottom ${KEYBOARD_HEIGHT - TOP_BAR_HEIGHT} ` +
+    `behind the keyboard. Make the image ${project.ui.width} × ${project.ui.height} pixels and put the important ` +
+    `parts between ${TOP_BAR_HEIGHT} and ${project.ui.height - (KEYBOARD_HEIGHT - TOP_BAR_HEIGHT)} pixels from ` +
+    'its top. Cover art is shown in the plugin\'s library list.' +
+    missingPreview;
+
   const sizeHint = document.createElement('p');
   sizeHint.className = 'hint';
   sizeHint.textContent =
@@ -906,7 +971,7 @@ export function renderControlsEditor(container, project, onChange) {
   });
   styleRow.append('Set all knobs and sliders to: ', allStyle, ' ', applyStyle);
 
-  container.replaceChildren(colourRow, sizeHint, hint, table, addRow, styleRow, preview, resetRow);
+  container.replaceChildren(colourRow, sizeHint, imageRow, imageHint, hint, table, addRow, styleRow, preview, resetRow);
 }
 
 // Controls are added automatically (and can then be removed in the list):
@@ -1128,6 +1193,12 @@ function drawPreview(svg, project, onDragEnd) {
   svg.style.width = `calc(min(100%, 812px) * ${width / 812})`;
   const children = [
     make('rect', { x: 0, y: 0, width, height, fill: `#${project.ui.bgColor.slice(2)}` }),
+    // The background image, stretched like the plugin does (tested with
+    // ImageTest), on top of the background colour. Its top rows are behind
+    // the plugin's top bar, so it starts above the preview's top edge.
+    ...(imageUrl(project.ui.bgImage)
+      ? [make('image', { href: imageUrl(project.ui.bgImage), x: 0, y: -TOP_BAR_HEIGHT, width, height, preserveAspectRatio: 'none' })]
+      : []),
     // Where the plugin's keyboard covers the interface at its smallest size.
     make('rect', { x: 0, y: top, width, height: height - top, class: 'preview-keyboard' }),
     make('text', { x: width / 2, y: top + 18, class: 'preview-keyboard-label' }, "The plugin's keyboard covers this"),

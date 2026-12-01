@@ -59,8 +59,9 @@ export function buildPresetXml(project) {
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<DecentSampler>',
   ];
-  // The window with controls and keyboard colours. Left out when there are neither.
-  if (project.ui.controls.length > 0 || project.ui.keyColors.length > 0) lines.push(...uiLines(project));
+  // The window with controls, keyboard colours and images. Left out when there are none.
+  const ui = project.ui;
+  if (ui.controls.length > 0 || ui.keyColors.length > 0 || ui.bgImage || ui.coverArt) lines.push(...uiLines(project));
   const articulations = usedArticulations(project);
   const mixLayers = usedMixLayers(project);
   // Tags that don't start with the defaults (enabled, volume 1, no voice limit).
@@ -406,7 +407,10 @@ function effectElement(effect, project) {
 // element"; bindings: Appendix B). Positions come from layoutControls.
 function uiLines(project) {
   const lines = [
-    `  <ui width="${project.ui.width}" height="${project.ui.height}" bgColor="${project.ui.bgColor}">`,
+    `  <ui width="${project.ui.width}" height="${project.ui.height}" bgColor="${project.ui.bgColor}"` +
+      (project.ui.bgImage ? ` bgImage="${escapeXml(project.ui.bgImage)}"` : '') +
+      (project.ui.coverArt ? ` coverArt="${escapeXml(project.ui.coverArt)}"` : '') +
+      '>',
     '    <tab name="main">',
   ];
   for (const panel of layoutControls(project).panels) {
@@ -703,6 +707,11 @@ export function checkPreset(project, xml) {
   });
   problems.push(...checkControls(project));
   problems.push(...checkKeyColors(project));
+  // Images must be in the picked folder, like samples.
+  for (const [key, label] of [['bgImage', 'Background image'], ['coverArt', 'Cover art']]) {
+    const path = project.ui[key];
+    if (path && !project.imageFiles.includes(path)) problems.push(`${label} "${path}" is not in the picked folder`);
+  }
 
   for (const s of samples) {
     if (!isValidRange(s.loNote, s.hiNote)) {

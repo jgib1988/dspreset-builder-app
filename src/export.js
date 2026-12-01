@@ -44,6 +44,7 @@ import { CURVE_DEFAULTS } from './project.js';
 import { checkKeyColors } from './keycolors.js';
 import { checkElements, elementLines } from './elements.js';
 import { checkKnobImage, knobImageAttributes, usesKnobImage } from './knobimage.js';
+import { buttonStyleAttribute, checkButtonImages, stateImageAttributes } from './buttonimage.js';
 import { checkSlicing, isSliceMode, sliceAttributes, sliceSettings, slicesAttribute } from './slicing.js';
 import { EFFECT_KINDS, NOTE_EFFECTS_TAG, effectTypes, isImpulseResponseFile, visibleParams } from './effects.js';
 import { CONTROL_STYLES, MIN_UI_HEIGHT, layoutControls, ownerTitle, resolveTarget } from './ui.js';
@@ -462,13 +463,13 @@ function uiLines(project) {
                 ` translation="fixed_value" translationValue="${on ? 1 : -1}"/>`,
             )
           : [`<binding ${target.bindingTarget} parameter="${target.parameter}" translation="fixed_value" translationValue="${on}"/>`];
-        return `        <state name="${name}">${bindings.join('')}</state>`;
+        return `        <state name="${name}"${stateImageAttributes(project, on, escapeXml)}>${bindings.join('')}</state>`;
       };
       if (control.key === 'play') {
         lines.push(...playButtonLines(project, target, { x, y, width, height }));
       } else {
         lines.push(
-          `      <button x="${x}" y="${y}" width="${width}" height="${height}" style="text" value="${target.value ? 0 : 1}">`,
+          `      <button x="${x}" y="${y}" width="${width}" height="${height}"${buttonStyleAttribute(project)} value="${target.value ? 0 : 1}">`,
           state(isMono ? 'Mono' : 'On', true),
           state(isMono ? 'Poly' : 'Off', false),
           '      </button>',
@@ -580,9 +581,9 @@ function playButtonLines(project, target, { x, y, width, height }) {
   const index = target.sequenceIndex;
   const sequence = project.sequences[index];
   return [
-    `      <button x="${x}" y="${y}" width="${width}" height="${height}" style="text" value="0">`,
-    `        <state name="Off">${sequenceOffBinding(index, sequence.id)}</state>`,
-    `        <state name="On">${sequenceOnBinding(sequence, index, sequence.id)}</state>`,
+    `      <button x="${x}" y="${y}" width="${width}" height="${height}"${buttonStyleAttribute(project)} value="0">`,
+    `        <state name="Off"${stateImageAttributes(project, false, escapeXml)}>${sequenceOffBinding(index, sequence.id)}</state>`,
+    `        <state name="On"${stateImageAttributes(project, true, escapeXml)}>${sequenceOnBinding(sequence, index, sequence.id)}</state>`,
     '      </button>',
   ];
 }
@@ -748,6 +749,7 @@ export function checkPreset(project, xml) {
   problems.push(...checkKeyColors(project));
   problems.push(...checkElements(project));
   problems.push(...checkKnobImage(project));
+  problems.push(...checkButtonImages(project));
   problems.push(...checkSlicing(project));
   // Images must be in the picked folder, like samples.
   for (const [key, label] of [['bgImage', 'Background image'], ['coverArt', 'Cover art']]) {

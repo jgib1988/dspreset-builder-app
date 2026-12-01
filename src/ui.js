@@ -19,6 +19,7 @@ import { ARP_NUMBERS, ARP_ORDERS } from './arpeggiator.js';
 import { SLICE_GAPS, SLICE_GRIDS, sliceSettings } from './slicing.js';
 import { elementPreviewNodes, moveElement, renderElementsEditor } from './elements.js';
 import { knobImageNode, renderKnobImageEditor, usesKnobImage } from './knobimage.js';
+import { renderButtonImageEditor, usesButtonImages } from './buttonimage.js';
 
 // The window size is project.ui.width/height (new projects: the docs'
 // recommended 812 × 375). The plugin never shows the window shorter than 375
@@ -1043,7 +1044,8 @@ export function renderControlsEditor(container, project, onChange) {
 
   const elements = renderElementsEditor(project, redrawPreview, rerender, onChange);
   const knobImage = renderKnobImageEditor(project, imageUrl, rerender, onChange);
-  container.replaceChildren(colourRow, sizeHint, imageRow, imageHint, hint, table, addRow, styleRow, knobImage, preview, resetRow, elements);
+  const buttonImage = renderButtonImageEditor(project, rerender, onChange);
+  container.replaceChildren(colourRow, sizeHint, imageRow, imageHint, hint, table, addRow, styleRow, knobImage, buttonImage, preview, resetRow, elements);
 }
 
 // Controls are added automatically (and can then be removed in the list):
@@ -1298,10 +1300,16 @@ function drawPreview(svg, project, onDragEnd) {
     group.append(make('text', { x: panel.x + PAD, y: panel.y + PAD + 14, class: 'preview-title' }, panel.title));
     if (panel.button) {
       const b = panel.button;
-      group.append(make('rect', { x: b.x, y: b.y, width: b.width, height: b.height, class: 'preview-control' }));
-      const on = resolveTarget(project, b.control)?.value;
-      const states = b.control.key === 'monophonic' ? ['Mono', 'Poly'] : ['On', 'Off'];
-      group.append(make('text', { x: b.x + b.width / 2, y: b.y + 13, class: 'preview-label' }, on ? states[0] : states[1]));
+      const on = b.control.key === 'play' ? false : resolveTarget(project, b.control)?.value; // Play starts stopped
+      const picture = usesButtonImages(project) ? imageUrl(on ? project.ui.buttonImage.on : project.ui.buttonImage.off) : null;
+      if (picture) {
+        // Stretched to the button, like the plugin (ButtonTest A5).
+        group.append(make('image', { href: picture, x: b.x, y: b.y, width: b.width, height: b.height, preserveAspectRatio: 'none' }));
+      } else {
+        group.append(make('rect', { x: b.x, y: b.y, width: b.width, height: b.height, class: 'preview-control' }));
+        const states = b.control.key === 'monophonic' ? ['Mono', 'Poly'] : ['On', 'Off'];
+        group.append(make('text', { x: b.x + b.width / 2, y: b.y + 13, class: 'preview-label' }, on ? states[0] : states[1]));
+      }
     }
     for (const m of panel.menus) {
       // The option it starts on: the current glide mode, or the first articulation.

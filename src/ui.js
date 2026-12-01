@@ -810,7 +810,7 @@ export function renderControlsEditor(container, project, onChange) {
   hint.className = 'hint';
   hint.textContent =
     controls.length === 0
-      ? 'No controls yet. Without controls, the preset has no custom window.'
+      ? 'No controls yet. Without controls or keyboard colours, the preset has no custom window.'
       : project.ui.positions === null
         ? 'Controls are placed automatically: Global, Glide, Amp envelope, Articulation, Mixer, each effect in chain order, each modulator, then the arpeggiator and sequences. Drag a panel in the preview to move it.'
         : 'Drag a panel in the preview to move it. New panels go into the first free space.';

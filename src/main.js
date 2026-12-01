@@ -17,6 +17,7 @@ import { renderArpeggiatorEditor } from './arpeggiator.js';
 import { renderEffectsEditor } from './effects.js';
 import { renderModulatorsEditor } from './modulators.js';
 import { addControl, renderControlsEditor } from './ui.js';
+import { renderKeyColorsEditor } from './keycolors.js';
 import { projectFromJson, projectToJson } from './save.js';
 import { findWarnings } from './validate.js';
 import { appendParseCells } from './assign.js';
@@ -76,6 +77,7 @@ const modulatorsSection = document.querySelector('#modulators-section');
 const modulatorsContainer = document.querySelector('#modulators');
 const controlsSection = document.querySelector('#controls-section');
 const controlsContainer = document.querySelector('#controls');
+const keyColorsContainer = document.querySelector('#key-colors');
 
 pickButton.addEventListener('click', async () => {
   let picked;
@@ -308,6 +310,7 @@ function render() {
   renderModulatorsEditor(modulatorsContainer, project, renderControlsAndExport);
   modulatorsSection.hidden = false;
   renderControlsEditor(controlsContainer, project, renderExport);
+  renderKeyColorsEditor(keyColorsContainer, project, renderExport);
   controlsSection.hidden = false;
   renderExport();
 }

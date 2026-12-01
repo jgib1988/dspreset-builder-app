@@ -77,7 +77,8 @@ export function createProject(folderName) {
     // positions: null for the automatic layout, or each panel's dragged
     // position, keyed 'global', 'amp' or the effect id, e.g. { amp: { x: 8, y: 8 } }.
     // width and height: the window size in UI pixels (docs: <ui width height>).
-    ui: { bgColor: 'FF2A2A2A', width: 812, height: 375, controls: [], positions: null },
+    // keyColors: coloured key ranges on the plugin's keyboard (keycolors.js).
+    ui: { bgColor: 'FF2A2A2A', width: 812, height: 375, controls: [], positions: null, keyColors: [] },
     // Sample names whose samples play when a key is released (docs: trigger
     // "release"), e.g. ['PianoRel']. They're exported in their own groups.
     releaseNames: [],

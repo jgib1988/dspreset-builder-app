@@ -41,6 +41,7 @@
 import { articulationOf, articulationVolume, getZones, isExportable, isRelease, legatoTrigger, mixLayerOf, mixLayerSettings, mixLayerVolume, usedArticulations, usedMixLayers } from './mapping.js';
 import { midiToNoteName } from './filename.js';
 import { CURVE_DEFAULTS } from './project.js';
+import { checkKeyColors } from './keycolors.js';
 import { EFFECT_KINDS, NOTE_EFFECTS_TAG, effectTypes, isImpulseResponseFile, visibleParams } from './effects.js';
 import { CONTROL_STYLES, MIN_UI_HEIGHT, layoutControls, ownerTitle, resolveTarget } from './ui.js';
 import { MODULATOR_KINDS, MOD_BEHAVIORS, canTargetEffects, resolveModTarget, visibleFields } from './modulators.js';
@@ -58,8 +59,8 @@ export function buildPresetXml(project) {
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<DecentSampler>',
   ];
-  // The window with controls. Left out when there are none.
-  if (project.ui.controls.length > 0) lines.push(...uiLines(project));
+  // The window with controls and keyboard colours. Left out when there are neither.
+  if (project.ui.controls.length > 0 || project.ui.keyColors.length > 0) lines.push(...uiLines(project));
   const articulations = usedArticulations(project);
   const mixLayers = usedMixLayers(project);
   // Tags that don't start with the defaults (enabled, volume 1, no voice limit).
@@ -466,7 +467,16 @@ function uiLines(project) {
       );
     }
   }
-  lines.push('    </tab>', '  </ui>');
+  lines.push('    </tab>');
+  // Keyboard colours (docs: <keyboard> with one <color> per range).
+  if (project.ui.keyColors.length > 0) {
+    lines.push(
+      '    <keyboard>',
+      ...project.ui.keyColors.map(({ loNote, hiNote, color }) => `      <color loNote="${loNote}" hiNote="${hiNote}" color="${color}"/>`),
+      '    </keyboard>',
+    );
+  }
+  lines.push('  </ui>');
   return lines;
 }
 
@@ -692,6 +702,7 @@ export function checkPreset(project, xml) {
     for (const problem of checkEffect(effect, project)) problems.push(`Per-note effect ${index + 1} (${effect.kind}): ${problem}`);
   });
   problems.push(...checkControls(project));
+  problems.push(...checkKeyColors(project));
 
   for (const s of samples) {
     if (!isValidRange(s.loNote, s.hiNote)) {

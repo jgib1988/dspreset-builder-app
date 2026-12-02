@@ -45,6 +45,7 @@ import { checkKeyColors } from './keycolors.js';
 import { checkElements, elementLines } from './elements.js';
 import { checkKnobImage, knobImageAttributes, usesKnobImage } from './knobimage.js';
 import { buttonStyleAttribute, checkButtonImages, stateImageAttributes } from './buttonimage.js';
+import { axisPosition } from './pads.js';
 import { checkSlicing, isSliceMode, sliceAttributes, sliceSettings, slicesAttribute } from './slicing.js';
 import { EFFECT_KINDS, NOTE_EFFECTS_TAG, effectTypes, isImpulseResponseFile, visibleParams } from './effects.js';
 import { CONTROL_STYLES, MIN_UI_HEIGHT, layoutControls, ownerTitle, resolveTarget } from './ui.js';
@@ -65,7 +66,7 @@ export function buildPresetXml(project) {
   ];
   // The window with controls, keyboard colours and images. Left out when there are none.
   const ui = project.ui;
-  if (ui.controls.length > 0 || ui.elements.length > 0 || ui.keyColors.length > 0 || ui.bgImage || ui.coverArt) lines.push(...uiLines(project));
+  if (ui.controls.length > 0 || ui.pads.length > 0 || ui.elements.length > 0 || ui.keyColors.length > 0 || ui.bgImage || ui.coverArt) lines.push(...uiLines(project));
   const articulations = usedArticulations(project);
   const mixLayers = usedMixLayers(project);
   // Tags that don't start with the defaults (enabled, volume 1, no voice limit).
@@ -477,6 +478,7 @@ function uiLines(project) {
       }
     }
     // Later elements are drawn on top, so controls come after their panel.
+    if (panel.pad) lines.push(...padLines(project, panel.pad, panel.title));
     for (const menu of panel.menus) lines.push(...menuLines(project, menu));
     for (const { control, x, y, width, height } of panel.knobs) {
       const target = resolveTarget(project, control);
@@ -525,6 +527,35 @@ function knobBindingTargets(project, target) {
   }
   if (target.layerEnvelope === null || target.layerEnvelope === undefined) return [target.bindingTarget];
   return layerGroupIndexes(project, target.layerEnvelope).map((index) => `type="amp" level="group" groupIndex="${index}"`);
+}
+
+// An XY pad (docs: <xyPad>, with the bindings for each axis under <x> and
+// <y>). Each axis runs 0–1 and is translated like a knob: linear over its
+// min–max, or a log table. The dot starts at the settings' current values.
+function padLines(project, { pad, x, y, width, height }, title) {
+  const axis = (which) => {
+    const control = pad[which];
+    const target = resolveTarget(project, control);
+    if (!target) return { position: 0, bindings: [] };
+    const { translation } = control.scale === 'log' ? logControl(control, target) : linearControl(control, target);
+    return {
+      position: Number((axisPosition(project, control) ?? 0).toFixed(4)),
+      bindings: knobBindingTargets(project, target).map((where) => `          <binding ${where} parameter="${target.parameter}" ${translation}/>`),
+    };
+  };
+  const across = axis('x');
+  const up = axis('y');
+  return [
+    `      <xyPad x="${x}" y="${y}" width="${width}" height="${height}" parameterName="${escapeXml(title)}"` +
+      ` xValue="${across.position}" yValue="${up.position}" bgColor="FF222222" markerFillColor="FFFFFFFF" outlineColor="FF888888">`,
+    '        <x>',
+    ...across.bindings,
+    '        </x>',
+    '        <y>',
+    ...up.bindings,
+    '        </y>',
+    '      </xyPad>',
+  ];
 }
 
 // The numbers (from 0) of a mix layer's key-down groups.
@@ -1077,37 +1108,18 @@ function checkControls(project) {
       continue;
     }
     const name = `Control "${target.sectionTitle} › ${control.kind === 'knob' ? control.label : target.label}"`;
-    if (target.needsValue && target.value === null) {
-      problems.push(`${name}: set ${target.needsValue} in the Global section to use this control`);
-    }
-    if (target.needsEnvelope && !project.envelope.enabled) {
-      problems.push(`${name}: tick "Set an envelope" to use envelope controls`);
-    }
-    if (!target.applies) problems.push(`${name}: ${target.label} doesn't apply to this effect's current type`);
-    const layer = target.layerEnvelope;
-    if (layer !== null && layer !== undefined) {
-      if (!mixLayerSettings(project, layer).ownEnvelope) {
-        problems.push(`${name}: tick "Own envelope" for mix layer ${layer} to use its envelope controls`);
-      } else if (layerGroupIndexes(project, layer).length === 0) {
-        problems.push(`${name}: mix layer ${layer} has only release samples, which don't use its envelope`);
-      }
-    }
-    if (control.kind !== 'knob') continue;
-
-    const { minValue: min, maxValue: max } = control;
-    const [validMin, validMax] = target.valid;
-    if (!Number.isFinite(min) || !Number.isFinite(max) || min >= max) {
-      problems.push(`${name}: min and max must be numbers, with min below max`);
-    } else if (control.scale === 'log' && min <= 0) {
-      problems.push(`${name}: a log control needs a min above 0`);
-    } else if (min < validMin || max > validMax) {
-      const allowed = validMax === Infinity ? `${validMin} or more` : `from ${validMin} to ${validMax}`;
-      problems.push(`${name}: min and max must be ${allowed}`);
-    } else if (Number.isFinite(target.value) && (target.value < min || target.value > max)) {
-      problems.push(`${name}: the current ${target.label} (${target.value}) is outside ${min}–${max}`);
+    problems.push(...checkControlTarget(project, control, target, name));
+  }
+  // Each XY pad axis is checked like a knob.
+  for (const pad of project.ui.pads) {
+    for (const [which, direction] of [['x', 'left–right'], ['y', 'up–down']]) {
+      const target = resolveTarget(project, pad[which]);
+      const name = `XY pad "${pad.label}" ${direction}`;
+      if (!target) problems.push(`${name}: the setting it controls no longer exists`);
+      else problems.push(...checkControlTarget(project, pad[which], target, `${name} (${target.sectionTitle} › ${target.label})`));
     }
   }
-  if (project.ui.controls.length > 0) {
+  if (project.ui.controls.length > 0 || project.ui.pads.length > 0) {
     const { width, height } = project.ui;
     if (!Number.isInteger(width) || width < 1 || !Number.isInteger(height) || height < MIN_UI_HEIGHT) {
       problems.push(`Controls: the window must be a whole number of pixels wide, and at least ${MIN_UI_HEIGHT} high`);
@@ -1121,6 +1133,42 @@ function checkControls(project) {
     for (const [a, b] of overlaps) {
       problems.push(`Panels "${a.title}" and "${b.title}" overlap: drag them apart in the preview`);
     }
+  }
+  return problems;
+}
+
+// Checks one control (or XY pad axis) against the setting it targets: the
+// setting is in use, and a knob's min and max suit it.
+function checkControlTarget(project, control, target, name) {
+  const problems = [];
+  if (target.needsValue && target.value === null) {
+    problems.push(`${name}: set ${target.needsValue} in the Global section to use this control`);
+  }
+  if (target.needsEnvelope && !project.envelope.enabled) {
+    problems.push(`${name}: tick "Set an envelope" to use envelope controls`);
+  }
+  if (!target.applies) problems.push(`${name}: ${target.label} doesn't apply to this effect's current type`);
+  const layer = target.layerEnvelope;
+  if (layer !== null && layer !== undefined) {
+    if (!mixLayerSettings(project, layer).ownEnvelope) {
+      problems.push(`${name}: tick "Own envelope" for mix layer ${layer} to use its envelope controls`);
+    } else if (layerGroupIndexes(project, layer).length === 0) {
+      problems.push(`${name}: mix layer ${layer} has only release samples, which don't use its envelope`);
+    }
+  }
+  if (control.kind !== 'knob') return problems;
+
+  const { minValue: min, maxValue: max } = control;
+  const [validMin, validMax] = target.valid;
+  if (!Number.isFinite(min) || !Number.isFinite(max) || min >= max) {
+    problems.push(`${name}: min and max must be numbers, with min below max`);
+  } else if (control.scale === 'log' && min <= 0) {
+    problems.push(`${name}: a log control needs a min above 0`);
+  } else if (min < validMin || max > validMax) {
+    const allowed = validMax === Infinity ? `${validMin} or more` : `from ${validMin} to ${validMax}`;
+    problems.push(`${name}: min and max must be ${allowed}`);
+  } else if (Number.isFinite(target.value) && (target.value < min || target.value > max)) {
+    problems.push(`${name}: the current ${target.label} (${target.value}) is outside ${min}–${max}`);
   }
   return problems;
 }

@@ -243,7 +243,7 @@ function findReturnWarnings(project) {
 // window size (docs: "Leaving room for the keyboard"). Larger windows show
 // them, so this doesn't block the export.
 function findKeyboardWarnings(project) {
-  if (project.ui.controls.length === 0) return [];
+  if (project.ui.controls.length === 0 && project.ui.pads.length === 0) return [];
   return layoutControls(project).underKeyboard.map(
     (panel) => `Panel "${panel.title}" reaches under the plugin's keyboard, so it is hidden when the window is small: drag it up, make the window wider, or remove some controls`,
   );

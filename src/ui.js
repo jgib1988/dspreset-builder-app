@@ -20,6 +20,7 @@ import { SLICE_GAPS, SLICE_GRIDS, sliceSettings } from './slicing.js';
 import { elementPreviewNodes, moveElement, renderElementsEditor } from './elements.js';
 import { knobImageNode, renderKnobImageEditor, usesKnobImage } from './knobimage.js';
 import { renderButtonImageEditor, usesButtonImages } from './buttonimage.js';
+import { axisPosition, renderPadsEditor } from './pads.js';
 
 // The window size is project.ui.width/height (new projects: the docs'
 // recommended 812 × 375). The plugin never shows the window shorter than 375
@@ -203,6 +204,7 @@ const TITLE_HEIGHT = 20;
 const ROW_HEIGHT = 80; // row height of a panel without knobs (button or menu only)
 const BUTTON = { width: 50, height: 18 };
 const MENU = { width: 160, height: 26 };
+const PAD_BOX = { width: 200, height: 120 }; // an XY pad inside its panel (pads.js)
 const SNAP = 8; // dragged panels snap to this grid
 // A panel with a menu and knobs (e.g. Arpeggiator) is taller: menu, then knobs.
 const MENU_ROW = MENU.height + GAP;
@@ -582,7 +584,7 @@ function slicedNames(project) {
 }
 
 // Everything a control can be added for, grouped by panel, for the Add menu.
-function availableTargets(project) {
+export function availableTargets(project) {
   const options = (section) =>
     AMP_TARGETS.filter((t) => sectionKey({ effectId: null, key: t.key }) === section).map(({ key, label }) => ({ key, label }));
   const groups = [
@@ -720,6 +722,13 @@ export function layoutControls(project) {
     specs.push({ key: section, title, button, menus, rows, rowHeight, width, height });
   }
 
+  // One panel per XY pad, titled with its name.
+  for (const pad of project.ui.pads) {
+    const width = PAD * 2 + Math.max(PAD_BOX.width, pad.label.length * 8);
+    const height = PAD + TITLE_HEIGHT + PAD_BOX.height + PAD;
+    specs.push({ key: pad.id, title: pad.label, button: null, menus: [], rows: [], rowHeight: 0, width, height, pad });
+  }
+
   // Then where each panel goes.
   const visibleHeight = keyboardTop(project.ui);
   const positions = project.ui.positions;
@@ -787,8 +796,9 @@ function wrapKnobs(knobs, maxWidth) {
   return rows;
 }
 
-function placePanel({ key, title, width, height, button, menus, rows, rowHeight }, { x, y }) {
-  const panel = { key, x, y, width, height, title, button: null, menus: [], knobs: [] };
+function placePanel({ key, title, width, height, button, menus, rows, rowHeight, pad = null }, { x, y }) {
+  const panel = { key, x, y, width, height, title, button: null, menus: [], knobs: [], pad: null };
+  if (pad) panel.pad = { pad, x: x + PAD, y: y + PAD + TITLE_HEIGHT, ...PAD_BOX };
   if (button) {
     panel.button = { control: button, x: x + width - PAD - BUTTON.width, y: y + PAD + 1, ...BUTTON };
   }
@@ -945,7 +955,7 @@ export function renderControlsEditor(container, project, onChange) {
   const hint = document.createElement('p');
   hint.className = 'hint';
   hint.textContent =
-    controls.length === 0
+    controls.length === 0 && project.ui.pads.length === 0
       ? 'No controls yet. Without controls, elements or keyboard colours, the preset has no custom window.'
       : project.ui.positions === null
         ? 'Controls are placed automatically: Global, Glide, Amp envelope, Articulation, Mixer, each effect in chain order, each modulator, then the arpeggiator and sequences. Drag a panel in the preview to move it.'
@@ -1045,7 +1055,8 @@ export function renderControlsEditor(container, project, onChange) {
   const elements = renderElementsEditor(project, redrawPreview, rerender, onChange);
   const knobImage = renderKnobImageEditor(project, imageUrl, rerender, onChange);
   const buttonImage = renderButtonImageEditor(project, rerender, onChange);
-  container.replaceChildren(colourRow, sizeHint, imageRow, imageHint, hint, table, addRow, styleRow, knobImage, buttonImage, preview, resetRow, elements);
+  const pads = renderPadsEditor(project, rerender, onChange);
+  container.replaceChildren(colourRow, sizeHint, imageRow, imageHint, hint, table, addRow, styleRow, pads, knobImage, buttonImage, preview, resetRow, elements);
 }
 
 // Controls are added automatically (and can then be removed in the list):
@@ -1153,7 +1164,7 @@ export function removeInapplicableControls(project, owner) {
 }
 
 // A new control for a setting. Its label and range start from the setting.
-function createControl(project, effectId, key) {
+export function createControl(project, effectId, key) {
   const target = resolveTarget(project, { effectId, key });
   if (key === 'enabled' || key === 'monophonic' || key === 'play' || key === 'arpEnabled') return { kind: 'button', effectId, key };
   if (key === 'articulation' || key === 'glideMode' || key === 'sequenceMenu' || key === 'arpOrder' || target?.options) {
@@ -1310,6 +1321,14 @@ function drawPreview(svg, project, onDragEnd) {
         const states = b.control.key === 'monophonic' ? ['Mono', 'Poly'] : ['On', 'Off'];
         group.append(make('text', { x: b.x + b.width / 2, y: b.y + 13, class: 'preview-label' }, on ? states[0] : states[1]));
       }
+    }
+    if (panel.pad) {
+      // The pad and its dot at the settings' current values (up = higher).
+      const p = panel.pad;
+      group.append(make('rect', { x: p.x, y: p.y, width: p.width, height: p.height, class: 'preview-control' }));
+      const across = axisPosition(project, p.pad.x) ?? 0.5;
+      const up = axisPosition(project, p.pad.y) ?? 0.5;
+      group.append(make('circle', { cx: p.x + across * p.width, cy: p.y + (1 - up) * p.height, r: 5, fill: '#fff' }));
     }
     for (const m of panel.menus) {
       // The option it starts on: the current glide mode, or the first articulation.

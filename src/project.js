@@ -81,11 +81,12 @@ export function createProject(folderName) {
     // elements: free images, text, lines and oscilloscopes (elements.js).
     // knobImage: a filmstrip picture for every knob (knobimage.js).
     // buttonImage: On/Off pictures for every button (buttonimage.js).
+    // pads: XY pads, each with two knob-like axes (pads.js).
     // bgImage, coverArt: paths of images in the folder, or '' for none (docs:
     // bgImage and coverArt on <ui>).
     ui: { bgColor: 'FF2A2A2A', width: 812, height: 375, controls: [], positions: null, keyColors: [], bgImage: '', coverArt: '', elements: [],
       knobImage: { path: '', numFrames: null, orientation: 'vertical', hoverPath: '', drag: 'vertical' },
-      buttonImage: { on: '', off: '', onHover: '', offHover: '' } },
+      buttonImage: { on: '', off: '', onHover: '', offHover: '' }, pads: [] },
     // The PNG and JPEG files in the picked folder (paths), for the background
     // image and cover art menus. Updated every time the folder is picked.
     imageFiles: [],

@@ -547,3 +547,14 @@ details.fold[open] > summary::before {
   stroke-dasharray: 4 4;
   opacity: 0.7;
 }
+
+/* Look rows (look.js): a fixed-width name so the pickers line up. */
+.look-name {
+  display: inline-block;
+  min-width: 11em;
+}
+
+.look-percent {
+  display: inline-block;
+  min-width: 3em;
+}

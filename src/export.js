@@ -46,6 +46,7 @@ import { checkElements, elementLines } from './elements.js';
 import { checkKnobImage, knobImageAttributes, usesKnobImage } from './knobimage.js';
 import { buttonStyleAttribute, checkButtonImages, stateImageAttributes } from './buttonimage.js';
 import { axisPosition } from './pads.js';
+import { checkLook, knobTrackAttributes, lookOf } from './look.js';
 import { checkSlicing, isSliceMode, sliceAttributes, sliceSettings, slicesAttribute } from './slicing.js';
 import { EFFECT_KINDS, NOTE_EFFECTS_TAG, effectTypes, isImpulseResponseFile, visibleParams } from './effects.js';
 import { CONTROL_STYLES, MIN_UI_HEIGHT, layoutControls, ownerTitle, resolveTarget } from './ui.js';
@@ -440,13 +441,14 @@ function uiLines(project) {
     // Elements behind the panels come first: later elements are drawn on top.
     ...elementLines(project, false, escapeXml),
   ];
+  const look = lookOf(project);
   for (const panel of layoutControls(project).panels) {
     const titleWidth = panel.width - 12 - (panel.button ? panel.button.width + 6 : 0);
     lines.push(
       `      <rectangle x="${panel.x}" y="${panel.y}" width="${panel.width}" height="${panel.height}"` +
-        ' fillColor="#FF333333" borderColor="#FF555555" borderThickness="1"/>',
+        ` fillColor="#${look.panelFill}" borderColor="#${look.panelBorder}" borderThickness="1"/>`,
       `      <label x="${panel.x + 6}" y="${panel.y + 6}" width="${titleWidth}" height="20"` +
-        ` text="${escapeXml(panel.title)}" textColor="FFFFFFFF" textSize="14" hAlign="left"/>`,
+        ` text="${escapeXml(panel.title)}" textColor="${look.panelTitle}" textSize="14" hAlign="left"/>`,
     );
     if (panel.button) {
       // Two states: On (index 0) and Off (index 1). Each sets the effect's
@@ -491,8 +493,10 @@ function uiLines(project) {
         `      <labeled-knob x="${x}" y="${y}" width="${width}" height="${height}"` +
           ` label="${escapeXml(control.label)}" parameterName="${escapeXml(parameterName)}"` +
           ` valueType="${valueType}" minValue="${min}" maxValue="${max}" value="${value}"` +
-          ' textColor="FFFFFFFF"' +
-          (usesKnobImage(project, control) ? knobImageAttributes(project, escapeXml) : style ? ` style="${style}"` : '') +
+          ` textColor="${look.knobLabel}"` +
+          (usesKnobImage(project, control)
+            ? knobImageAttributes(project, escapeXml)
+            : (style ? ` style="${style}"` : '') + knobTrackAttributes(project)) +
           '>',
         ...knobBindingTargets(project, target).map(
           (where) => `        <binding ${where} parameter="${target.parameter}" ${translation}/>`,
@@ -781,6 +785,7 @@ export function checkPreset(project, xml) {
   problems.push(...checkElements(project));
   problems.push(...checkKnobImage(project));
   problems.push(...checkButtonImages(project));
+  problems.push(...checkLook(project));
   problems.push(...checkSlicing(project));
   // Images must be in the picked folder, like samples.
   for (const [key, label] of [['bgImage', 'Background image'], ['coverArt', 'Cover art']]) {

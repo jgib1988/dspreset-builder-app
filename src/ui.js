@@ -21,6 +21,7 @@ import { elementPreviewNodes, moveElement, renderElementsEditor } from './elemen
 import { knobImageNode, renderKnobImageEditor, usesKnobImage } from './knobimage.js';
 import { renderButtonImageEditor, usesButtonImages } from './buttonimage.js';
 import { axisPosition, renderPadsEditor } from './pads.js';
+import { lookOf, renderLookEditor, svgColour } from './look.js';
 
 // The window size is project.ui.width/height (new projects: the docs'
 // recommended 812 × 375). The plugin never shows the window shorter than 375
@@ -1056,7 +1057,8 @@ export function renderControlsEditor(container, project, onChange) {
   const knobImage = renderKnobImageEditor(project, imageUrl, rerender, onChange);
   const buttonImage = renderButtonImageEditor(project, rerender, onChange);
   const pads = renderPadsEditor(project, rerender, onChange);
-  container.replaceChildren(colourRow, sizeHint, imageRow, imageHint, hint, table, addRow, styleRow, pads, knobImage, buttonImage, preview, resetRow, elements);
+  const lookBox = renderLookEditor(project, redrawPreview, rerender, onChange);
+  container.replaceChildren(colourRow, sizeHint, imageRow, imageHint, hint, table, addRow, styleRow, pads, lookBox, knobImage, buttonImage, preview, resetRow, elements);
 }
 
 // Controls are added automatically (and can then be removed in the list):
@@ -1298,6 +1300,11 @@ function drawPreview(svg, project, onDragEnd) {
   const { panels, outside, underKeyboard, overlaps } = layoutControls(project);
   const overlapping = new Set([...overlaps.flat(), ...outside]);
   const hidden = new Set(underKeyboard);
+  const look = lookOf(project);
+  const knobLabel = svgColour(look.knobLabel);
+  // Unset tracks are drawn grey (the plugin's own colours aren't documented).
+  const track = svgColour(look.knobTrack ?? 'FFAAAAAA');
+  const trackRest = svgColour(look.knobTrackBackground ?? 'FF666666');
   for (const panel of panels) {
     // One group per panel, so the whole panel is the drag handle.
     const group = make('g', { class: 'preview-panel-group' });
@@ -1307,8 +1314,16 @@ function drawPreview(svg, project, onDragEnd) {
       : hidden.has(panel)
         ? 'preview-panel preview-under-keyboard'
         : 'preview-panel';
-    group.append(make('rect', { x: panel.x, y: panel.y, width: panel.width, height: panel.height, class: className }));
-    group.append(make('text', { x: panel.x + PAD, y: panel.y + PAD + 14, class: 'preview-title' }, panel.title));
+    // The Look's colours (look.js). Inline styles, so they win over the
+    // stylesheet; a warning outline (overlap, under the keyboard) keeps its colour.
+    const fill = svgColour(look.panelFill);
+    const border = svgColour(look.panelBorder);
+    const title = svgColour(look.panelTitle);
+    group.append(make('rect', {
+      x: panel.x, y: panel.y, width: panel.width, height: panel.height, class: className,
+      style: `fill:${fill.colour};fill-opacity:${fill.opacity}` + (className === 'preview-panel' ? `;stroke:${border.colour};stroke-opacity:${border.opacity}` : ''),
+    }));
+    group.append(make('text', { x: panel.x + PAD, y: panel.y + PAD + 14, class: 'preview-title', style: `fill:${title.colour};fill-opacity:${title.opacity}` }, panel.title));
     if (panel.button) {
       const b = panel.button;
       const on = b.control.key === 'play' ? false : resolveTarget(project, b.control)?.value; // Play starts stopped
@@ -1340,32 +1355,59 @@ function drawPreview(svg, project, onDragEnd) {
     for (const k of panel.knobs) {
       const style = k.control.style;
       const skin = usesKnobImage(project, k.control) ? imageUrl(project.ui.knobImage.path) : null;
+      // Where the knob starts, 0–1 (log knobs measured in ratio).
+      const { minValue: min, maxValue: max } = k.control;
+      const value = resolveTarget(project, k.control)?.value;
+      const raw = !(Number.isFinite(value) && max !== min)
+        ? 0
+        : k.control.scale === 'log' && min > 0 && value > 0
+          ? Math.log(value / min) / Math.log(max / min)
+          : (value - min) / (max - min);
+      const position = Math.min(Math.max(raw, 0), 1);
+      const stroke = (c, width) => ({ fill: 'none', stroke: c.colour, 'stroke-opacity': c.opacity, 'stroke-width': width });
       if (skin) {
         // The knob image's frame for the starting value, square, under the label.
         const side = Math.min(k.width, k.height - 18);
-        const { minValue: min, maxValue: max } = k.control;
-        const value = resolveTarget(project, k.control)?.value;
-        const position = !(Number.isFinite(value) && max !== min)
-          ? 0
-          : k.control.scale === 'log' && min > 0 && value > 0
-            ? Math.log(value / min) / Math.log(max / min)
-            : (value - min) / (max - min);
         group.append(knobImageNode(project, make, skin, { x: k.x + (k.width - side) / 2, y: k.y + 18, width: side, height: side }, position));
       } else if (style === 'knob' || style === 'small') {
-        // Below the label, filling the rest of the control (r 22 for a 70 × 80 knob).
+        // Below the label, filling the rest of the control (r 22 for a 70 × 80 knob),
+        // with the track round it: 270°, from bottom left, the value part first.
         const r = Math.min(k.width - 26, k.height - 36) / 2;
-        group.append(make('circle', { cx: k.x + k.width / 2, cy: k.y + 18 + (k.height - 18) / 2, r, class: 'preview-control' }));
+        const cx = k.x + k.width / 2;
+        const cy = k.y + 18 + (k.height - 18) / 2;
+        group.append(make('circle', { cx, cy, r: r - 3, class: 'preview-control' }));
+        group.append(make('path', { d: arcPath(cx, cy, r + 1, 0, 1), ...stroke(trackRest, 3) }));
+        if (position > 0) group.append(make('path', { d: arcPath(cx, cy, r + 1, 0, position), ...stroke(track, 3) }));
       } else if (style === 'vertical') {
-        group.append(make('rect', { x: k.x + k.width / 2 - 4, y: k.y + 20, width: 8, height: 56, class: 'preview-control' }));
+        // Filled from the bottom up to the value.
+        const bar = { x: k.x + k.width / 2 - 4, y: k.y + 20, width: 8, height: 56 };
+        group.append(make('rect', { ...bar, fill: trackRest.colour, 'fill-opacity': trackRest.opacity }));
+        group.append(make('rect', { ...bar, y: bar.y + bar.height * (1 - position), height: bar.height * position, fill: track.colour, 'fill-opacity': track.opacity }));
       } else {
-        group.append(make('rect', { x: k.x + 4, y: k.y + 24, width: k.width - 8, height: 8, class: 'preview-control' }));
+        // Filled from the left up to the value.
+        const bar = { x: k.x + 4, y: k.y + 24, width: k.width - 8, height: 8 };
+        group.append(make('rect', { ...bar, fill: trackRest.colour, 'fill-opacity': trackRest.opacity }));
+        group.append(make('rect', { ...bar, width: bar.width * position, fill: track.colour, 'fill-opacity': track.opacity }));
       }
-      group.append(make('text', { x: k.x + k.width / 2, y: k.y + 12, class: 'preview-label' }, k.control.label));
+      group.append(make('text', { x: k.x + k.width / 2, y: k.y + 12, class: 'preview-label', style: `fill:${knobLabel.colour};fill-opacity:${knobLabel.opacity}` }, k.control.label));
     }
     children.push(group);
   }
   children.push(...elementPreviewNodes(project, true, make, imageUrl, (event, element) => startElementDrag(event, svg, project, element, onDragEnd)));
   svg.replaceChildren(...children);
+}
+
+// An SVG arc along a knob's 270° track, from `from` to `to` (0–1 along it;
+// 0 = bottom left, 1 = bottom right, clockwise).
+function arcPath(cx, cy, r, from, to) {
+  const point = (t) => {
+    const angle = ((-135 + 270 * t) * Math.PI) / 180; // 0° = straight up
+    return [cx + r * Math.sin(angle), cy - r * Math.cos(angle)];
+  };
+  const [x1, y1] = point(from);
+  const [x2, y2] = point(to);
+  const large = (to - from) * 270 > 180 ? 1 : 0;
+  return `M ${x1} ${y1} A ${r} ${r} 0 ${large} 1 ${x2} ${y2}`;
 }
 
 // Screen pixels → UI pixels (the preview is scaled to fit the page).

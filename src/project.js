@@ -3,6 +3,7 @@
 // each sample (e.g. loop points).
 
 import { createArpeggiator } from './arpeggiator.js';
+import { LOOK_DEFAULTS } from './look.js';
 
 // The docs' default envelope curve shapes (-100 = log, 0 = linear, 100 = exp).
 // Curves still at these values aren't exported.
@@ -82,11 +83,13 @@ export function createProject(folderName) {
     // knobImage: a filmstrip picture for every knob (knobimage.js).
     // buttonImage: On/Off pictures for every button (buttonimage.js).
     // pads: XY pads, each with two knob-like axes (pads.js).
+    // look: colours and opacity of every panel and knob (look.js).
     // bgImage, coverArt: paths of images in the folder, or '' for none (docs:
     // bgImage and coverArt on <ui>).
     ui: { bgColor: 'FF2A2A2A', width: 812, height: 375, controls: [], positions: null, keyColors: [], bgImage: '', coverArt: '', elements: [],
       knobImage: { path: '', numFrames: null, orientation: 'vertical', hoverPath: '', drag: 'vertical' },
-      buttonImage: { on: '', off: '', onHover: '', offHover: '' }, pads: [] },
+      buttonImage: { on: '', off: '', onHover: '', offHover: '' }, pads: [],
+      look: { ...LOOK_DEFAULTS } },
     // The PNG and JPEG files in the picked folder (paths), for the background
     // image and cover art menus. Updated every time the folder is picked.
     imageFiles: [],

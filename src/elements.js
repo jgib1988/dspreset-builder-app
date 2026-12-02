@@ -146,10 +146,22 @@ export function elementLines(project, front, escapeXml) {
 // gives an image's local URL (null until the folder is picked this session).
 export function elementPreviewNodes(project, front, make, imageUrl, onDragStart) {
   const nodes = [];
-  project.ui.elements.forEach((e, index) => {
-    if (e.front !== front) return;
+  project.ui.elements.forEach((element, index) => {
+    if (element.front !== front) return;
+    // While a position or size box is empty (the export check reports it),
+    // leave the element out rather than draw it from missing numbers.
+    const boxFields = element.type === 'line' ? ['x1', 'y1', 'x2', 'y2'] : ['x', 'y', 'width', 'height'];
+    if (!boxFields.every((key) => isNumber(element[key]))) return;
+    // Other empty number boxes are drawn with their defaults.
+    const e = {
+      ...element,
+      opacity: isNumber(element.opacity) ? element.opacity : 1,
+      textSize: isNumber(element.textSize) ? element.textSize : 16,
+      outlineWidth: isNumber(element.outlineWidth) ? element.outlineWidth : 1,
+      lineThickness: isNumber(element.lineThickness) ? element.lineThickness : 1,
+    };
     const group = make('g', { class: 'preview-element' });
-    group.addEventListener('pointerdown', (event) => onDragStart(event, e));
+    group.addEventListener('pointerdown', (event) => onDragStart(event, element));
     const url = 'path' in e ? imageUrl(e.path) : null;
     const missingImage = () => {
       group.append(make('rect', { x: e.x, y: e.y, width: e.width, height: e.height, class: 'preview-element-box' }));

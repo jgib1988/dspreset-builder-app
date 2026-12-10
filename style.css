@@ -1,8 +1,100 @@
+/* A soft, readable palette (dyslexia-friendly guidance: cream background,
+   dark grey rather than black text, 1.5 line spacing, no italics). Text
+   colours keep at least the WCAG AA contrast on every background here. */
+:root {
+  --page: #faf6ec; /* page background: warm cream */
+  --card: #f3ecdc; /* section cards, tab buttons, table headings */
+  --field: #fffdf8; /* inputs, buttons, code and drawing backgrounds */
+  --hover: #e9dfc9;
+  --border: #d6cab3;
+  --control-border: #a99c84;
+  --text: #2e2a25; /* dark grey-brown, not black */
+  --muted: #5c5348; /* hints */
+  --faint: #645b4e; /* less important values */
+  --accent: #3d6a99; /* active tab, focus outline */
+  --problem: #a3261b;
+  --warning: #8a4b00;
+}
+
 body {
   font-family: system-ui, sans-serif;
+  font-size: 1.0625rem;
+  line-height: 1.5;
   margin: 2rem;
-  color: #222;
-  background: #fff;
+  color: var(--text);
+  background: var(--page);
+}
+
+p,
+li {
+  margin-top: 0.4rem;
+  margin-bottom: 0.6rem;
+}
+
+/* Emphasis is bold, not italic (italics are harder to read). */
+em {
+  font-style: normal;
+  font-weight: 600;
+}
+
+h2 {
+  font-size: 1.3rem;
+  margin: 0.35rem 0;
+}
+
+h3 {
+  font-size: 1.1rem;
+  margin: 1rem 0 0.4rem;
+}
+
+/* Buttons and boxes: one soft, rounded look, with a clear keyboard focus. */
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  font-size: 0.95em;
+  color: var(--text);
+}
+
+button {
+  background: var(--field);
+  border: 1px solid var(--control-border);
+  border-radius: 6px;
+  padding: 0.2rem 0.7rem;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']),
+select,
+textarea {
+  background: var(--field);
+  border: 1px solid var(--control-border);
+  border-radius: 4px;
+  padding: 0.15rem 0.35rem;
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Each section is a soft card. */
+.tab-panel > section {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.2rem 1rem;
+  margin-bottom: 0.75rem;
 }
 
 table {
@@ -12,13 +104,17 @@ table {
 
 th,
 td {
-  border: 1px solid #ccc;
+  border: 1px solid var(--border);
   padding: 0.3rem 0.6rem;
   text-align: left;
 }
 
 th {
-  background: #f2f2f2;
+  background: var(--hover);
+}
+
+table {
+  background: var(--field);
 }
 
 td.number {
@@ -27,30 +123,31 @@ td.number {
 }
 
 td.problem {
-  color: #b00020;
+  color: var(--problem);
 }
 
 td.muted {
-  color: #888;
+  color: var(--faint);
 }
 
 /* A message next to a box whose value wasn't accepted. */
 .problem-text {
-  color: #b00020;
+  color: var(--problem);
 }
 
 #export-problems {
-  color: #b00020;
+  color: var(--problem);
 }
 
 /* Warnings don't block the export. */
 #export-warnings {
-  color: #a35200;
+  color: var(--warning);
 }
 
 #xml-preview {
-  border: 1px solid #ccc;
-  background: #f8f8f8;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--field);
   padding: 0.6rem;
   max-height: 24rem;
   overflow: auto;
@@ -65,7 +162,7 @@ td.muted {
 }
 
 .grid-bg {
-  fill: #fafafa;
+  fill: var(--field);
   stroke: #ccc;
 }
 
@@ -135,8 +232,9 @@ td.muted {
 }
 
 .hint {
-  color: #666;
+  color: var(--muted);
   margin-top: 0;
+  max-width: 80ch; /* a comfortable line length */
 }
 
 /* Loop box */
@@ -149,7 +247,7 @@ td.muted {
 }
 
 .frame-time {
-  color: #666;
+  color: var(--faint);
   font-size: 0.9em;
 }
 
@@ -194,7 +292,7 @@ td.muted {
 
 .seq-grid th {
   font-weight: normal;
-  color: #666;
+  color: var(--faint);
   padding: 0 0.4rem 0 0;
   text-align: left;
   white-space: nowrap;
@@ -315,7 +413,7 @@ td.muted {
 }
 
 .wave-bg {
-  fill: #fafafa;
+  fill: var(--field);
   stroke: #ccc;
 }
 
@@ -348,7 +446,7 @@ td.muted {
 .wave-toolbar {
   margin-bottom: 6px;
   font-size: 0.9em;
-  color: #555;
+  color: var(--muted);
 }
 
 .wave-toolbar button {
@@ -430,8 +528,9 @@ td.muted {
 
 /* How to use box at the top of the page */
 #instructions {
-  border: 1px solid #ccc;
-  border-radius: 4px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
   padding: 0.5rem 1rem;
   margin-bottom: 1rem;
   max-width: 50rem;
@@ -460,28 +559,32 @@ td.muted {
   gap: 4px;
   padding: 8px 0 0;
   margin-bottom: 1rem;
-  background: #fff;
-  border-bottom: 2px solid #4e79a7;
+  background: var(--page);
+  border-bottom: 3px solid var(--accent);
 }
 
 #tabs button {
-  border: 1px solid #ccc;
+  border: 1px solid var(--border);
   border-bottom: none;
-  border-radius: 4px 4px 0 0;
-  padding: 6px 14px;
-  background: #f2f2f2;
+  border-radius: 6px 6px 0 0;
+  padding: 6px 16px;
+  background: var(--card);
   font: inherit;
   cursor: pointer;
 }
 
+#tabs button:hover:not(.active) {
+  background: var(--hover);
+}
+
 #tabs button.active {
-  background: #4e79a7;
-  border-color: #4e79a7;
+  background: var(--accent);
+  border-color: var(--accent);
   color: #fff;
 }
 
 #export-count {
-  color: #b00020;
+  color: var(--problem);
   font-weight: bold;
 }
 
@@ -489,10 +592,22 @@ td.muted {
   color: #fff;
 }
 
-/* Foldable sections: the heading is the <summary>, with an arrow before it. */
+/* Foldable sections: the heading is the <summary>, a bar with an arrow
+   before it. Sections start folded (layout.js), so the bar shows it opens. */
 details.fold > summary {
   list-style: none;
   cursor: pointer;
+  margin: 0 -0.6rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 6px;
+}
+
+details.fold > summary:hover {
+  background: var(--hover);
+}
+
+details.fold[open] > summary {
+  margin-bottom: 0.4rem;
 }
 
 details.fold > summary::-webkit-details-marker {
@@ -506,7 +621,7 @@ details.fold > summary h2 {
 details.fold > summary::before {
   content: '▸ ';
   font-size: 1.5rem;
-  color: #666;
+  color: var(--muted);
 }
 
 details.fold[open] > summary::before {

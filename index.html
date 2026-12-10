@@ -33,9 +33,9 @@
     <ul>
       <li>Presets need <strong>Decent Sampler 1.34.0 or later</strong>. Some effects, such as the filter types, behave differently in older versions.</li>
       <li><strong>Chrome or Edge</strong> give the best folder picker. Other browsers work too, but the folder dialog looks different.</li>
-      <li>Click a section's heading to fold it away.</li>
+      <li>Sections start folded: click a section's heading to open it (and again to fold it away).</li>
       <li><strong>Mix layers</strong> play several sample names together on the same keys (e.g. close and room mics), each with its own volume knob in the plugin's Mixer panel, and its own pan, tuning and (optionally) envelope, which can also get knobs in Controls.</li>
-      <li><strong>Buses</strong> (Sound tab) are extra effects chains. In Mix layers, a layer can play <em>through</em> a bus, or <em>send</em> some of its sound to one as well as the main output (with a Send knob). Reverb and delay on a bus let the dry sound through too, so play a layer through them rather than sending; for a reverb send, use a convolution at mix 1.</li>
+      <li><strong>Buses</strong> (Sound tab) are extra effects chains. In Mix layers, a layer can play <strong>through</strong> a bus, or <strong>send</strong> some of its sound to one as well as the main output (with a Send knob). Reverb and delay on a bus let the dry sound through too, so play a layer through them rather than sending; for a reverb send, use a convolution at mix 1.</li>
       <li><strong>Legato</strong> plays transition samples when you press a key while still holding another (set each sample name to "first note only" or "legato only"), optionally only from certain notes or intervals. Use Choking or Monophonic so the held note stops. <strong>Return to held note</strong> (Sound tab) goes back to a key you are still holding when you let go of the newer one, and <strong>Smooth legato</strong> makes glides carry on the note instead of restarting it.</li>
       <li><strong>Spectral stretch</strong> and <strong>solo stretch</strong> (Mapping tab, Stretch and slicing) keep a sample the same length on every key, so only its pitch changes. <strong>Slicing</strong> (same section) is for loops such as drum breaks: <strong>slice stretch</strong> plays the loop in time with the song's tempo (the key changes only its pitch), and <strong>slice keys</strong> puts one slice on each key. Set the loop's length in beats. Loops are cut at the WAV's cue points if it has any, otherwise on the grid, unless you place <strong>slice markers</strong> on the waveform under the grid (from the grid, the cue points or the drum hits, then drag, double-click to add or remove). Slice controls can be added in Controls.</li>
       <li><strong>Sequences</strong> are patterns the instrument plays by itself. Pressing a trigger key (C-1 to B-1 by default) starts one, transposed by that key. Trigger keys don't play samples. A Play button or Play menu (in Controls) plays one from the plugin window instead, with no key held.</li>
@@ -65,10 +65,10 @@
     <button data-tab="export">Export <span id="export-count"></span></button>
   </nav>
 
-  <!-- Each section's heading folds it away (<details>); see src/layout.js. -->
+  <!-- Each section's heading opens or folds it (<details>); they start folded, see src/layout.js. -->
   <div class="tab-panel" data-tab="samples">
     <section id="files-section" hidden>
-      <details class="fold" open>
+      <details class="fold">
         <summary><h2>Files</h2></summary>
         <table id="file-table">
           <thead>
@@ -94,7 +94,7 @@
 
   <div class="tab-panel" data-tab="mapping">
     <section id="mapping-section" hidden>
-      <details class="fold" open>
+      <details class="fold">
         <summary><h2>Mapping</h2></summary>
         <p class="hint">
           Drag a zone to move it, or drag its edges to resize it.
@@ -108,7 +108,7 @@
     </section>
 
     <section id="release-section" hidden>
-      <details class="fold" open>
+      <details class="fold">
         <summary><h2>Release samples</h2></summary>
         <p class="hint">
           Tick the sample names that should play when a key is released (e.g. a piano's damper sound).
@@ -119,7 +119,7 @@
     </section>
 
     <section id="legato-section" hidden>
-      <details class="fold" open>
+      <details class="fold">
         <summary><h2>Legato</h2></summary>
         <p class="hint">
           For instruments recorded with transitions (slurs) between notes. "First note only" samples play when no other
@@ -133,7 +133,7 @@
     </section>
 
     <section id="slicing-section" hidden>
-      <details class="fold" open>
+      <details class="fold">
         <summary><h2>Stretch and slicing</h2></summary>
         <p class="hint">
           <strong>Spectral stretch</strong> plays the sample at its own length on every key (only the pitch changes),
@@ -154,7 +154,7 @@
     </section>
 
     <section id="keyswitch-section" hidden>
-      <details class="fold" open>
+      <details class="fold">
         <summary><h2>Key switches</h2></summary>
         <p class="hint">
           Give sample names an articulation, then pick a key for each articulation: pressing that key
@@ -165,7 +165,7 @@
     </section>
 
     <section id="mixlayer-section" hidden>
-      <details class="fold" open>
+      <details class="fold">
         <summary><h2>Mix layers</h2></summary>
         <p class="hint">
           Give sample names a mix layer to play them together on the same keys, e.g. close and room mics.
@@ -176,7 +176,7 @@
     </section>
 
     <section id="choke-section" hidden>
-      <details class="fold" open>
+      <details class="fold">
         <summary><h2>Choking and voice limits</h2></summary>
         <p class="hint">
           Tick which sounds cut each sound off, e.g. HatOpen is cut off by HatClosed. It can be one-way:
@@ -190,28 +190,28 @@
 
   <div class="tab-panel" data-tab="sound">
     <section id="global-section" hidden>
-      <details class="fold" open>
+      <details class="fold">
         <summary><h2>Global</h2></summary>
         <div id="global"></div>
       </details>
     </section>
 
     <section id="envelope-section" hidden>
-      <details class="fold" open>
+      <details class="fold">
         <summary><h2>Amp envelope</h2></summary>
         <div id="envelope"></div>
       </details>
     </section>
 
     <section id="effects-section" hidden>
-      <details class="fold" open>
+      <details class="fold">
         <summary><h2>Effects</h2></summary>
         <div id="effects"></div>
       </details>
     </section>
 
     <section id="note-effects-section" hidden>
-      <details class="fold" open>
+      <details class="fold">
         <summary><h2>Per-note effects</h2></summary>
         <p class="hint">
           Each note gets its own copy of these, so an envelope or velocity can sweep each note's filter on its own.
@@ -222,11 +222,11 @@
     </section>
 
     <section id="buses-section" hidden>
-      <details class="fold" open>
+      <details class="fold">
         <summary><h2>Buses</h2></summary>
         <p class="hint">
-          A bus is an extra effects chain. In Mix layers, a layer can play <em>through</em> a bus (only through it) or
-          <em>send</em> some of its sound to one (as well as the main output). A bus is heard through the Effects above too.
+          A bus is an extra effects chain. In Mix layers, a layer can play <strong>through</strong> a bus (only through it) or
+          <strong>send</strong> some of its sound to one (as well as the main output). A bus is heard through the Effects above too.
           Reverb and delay on a bus also let the dry sound through, so a layer sent to them is heard twice (louder):
           play the layer through the bus instead. For a reverb send, use a convolution at mix 1, which is wet only.
         </p>
@@ -237,14 +237,14 @@
 
   <div class="tab-panel" data-tab="modulation">
     <section id="modulators-section" hidden>
-      <details class="fold" open>
+      <details class="fold">
         <summary><h2>Modulators</h2></summary>
         <div id="modulators"></div>
       </details>
     </section>
 
     <section id="sequences-section" hidden>
-      <details class="fold" open>
+      <details class="fold">
         <summary><h2>Sequences</h2></summary>
         <p class="hint">
           Patterns the instrument plays by itself when you press a trigger key, using its own samples.
@@ -255,7 +255,7 @@
     </section>
 
     <section id="arpeggiator-section" hidden>
-      <details class="fold" open>
+      <details class="fold">
         <summary><h2>Arpeggiator</h2></summary>
         <p class="hint">
           Plays the notes you hold one at a time, in a pattern, across octaves. Needs Decent Sampler 1.26 or later.
@@ -267,11 +267,11 @@
 
   <div class="tab-panel" data-tab="controls">
     <section id="controls-section" hidden>
-      <details class="fold" open>
+      <details class="fold">
         <summary><h2>Controls</h2></summary>
         <div id="controls"></div>
       </details>
-      <details class="fold" open>
+      <details class="fold">
         <summary><h2>Keyboard colours</h2></summary>
         <div id="key-colors"></div>
       </details>
@@ -280,7 +280,7 @@
 
   <div class="tab-panel" data-tab="export">
     <section id="export-section" hidden>
-      <details class="fold" open>
+      <details class="fold">
         <summary><h2>Export</h2></summary>
         <p id="export-summary"></p>
         <p id="rr-mode-row" hidden>
@@ -301,7 +301,7 @@
     </section>
 
     <section id="xml-section" hidden>
-      <details class="fold" open>
+      <details class="fold">
         <summary><h2>XML preview</h2></summary>
         <pre id="xml-preview"></pre>
       </details>

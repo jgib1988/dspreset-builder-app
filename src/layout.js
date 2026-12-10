@@ -1,15 +1,20 @@
 // Page layout: the tabs along the top and the foldable sections. Each tab
 // button (in #tabs) shows the .tab-panel with the same data-tab and hides
 // the others. Each section's heading is a <details class="fold"> summary, so
-// clicking it folds the section away (the browser does that part itself).
+// clicking it opens or folds the section (the browser does that part itself).
+// Sections start folded, except the mapping grid and Export.
 //
-// Which tab is open and which sections are folded are screen-only settings,
+// Which tab is shown and which sections are open are screen-only settings,
 // not part of the project: they're kept in the browser's localStorage, so
 // they survive a reload. If the browser blocks storage, the page still works
-// and just starts on the first tab with everything open.
+// and just starts on the first tab with the default sections open.
 
 const TAB_KEY = 'dspreset-builder.tab';
-const FOLDED_KEY = 'dspreset-builder.folded';
+// The list of open sections. (An older version stored the folded ones under
+// 'dspreset-builder.folded'; that's ignored, so everyone starts from the new
+// folded default once.)
+const OPENED_KEY = 'dspreset-builder.opened';
+const OPEN_AT_FIRST = ['mapping-section', 'export-section'];
 
 export function setUpLayout() {
   const tabs = [...document.querySelectorAll('#tabs button')];
@@ -24,20 +29,21 @@ export function setUpLayout() {
   const saved = read(TAB_KEY);
   show(tabs.some((b) => b.dataset.tab === saved) ? saved : tabs[0].dataset.tab);
 
-  // Folded sections, by their <section>'s id.
-  let folded;
+  // Open sections, by their <section>'s id.
+  let opened;
   try {
-    folded = new Set(JSON.parse(read(FOLDED_KEY) ?? '[]'));
+    const saved = read(OPENED_KEY);
+    opened = new Set(saved === null ? OPEN_AT_FIRST : JSON.parse(saved));
   } catch {
-    folded = new Set(); // unreadable: start with everything open
+    opened = new Set(OPEN_AT_FIRST); // unreadable: start from the default
   }
   for (const details of document.querySelectorAll('details.fold')) {
     const id = details.closest('section').id;
-    if (folded.has(id)) details.open = false;
+    details.open = opened.has(id);
     details.addEventListener('toggle', () => {
-      if (details.open) folded.delete(id);
-      else folded.add(id);
-      store(FOLDED_KEY, JSON.stringify([...folded]));
+      if (details.open) opened.add(id);
+      else opened.delete(id);
+      store(OPENED_KEY, JSON.stringify([...opened]));
     });
   }
 }

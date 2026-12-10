@@ -222,10 +222,11 @@ export function effectTypes(project, effect) {
 }
 
 // `onChange` is called after any effect changes, so the XML preview and
-// export checks can update. `perNote` edits the per-note chain instead.
-export function renderEffectsEditor(container, project, onChange, perNote = false) {
-  const rerender = () => renderEffectsEditor(container, project, onChange, perNote);
-  const effects = perNote ? project.noteEffects : project.effects;
+// export checks can update. `perNote` edits the per-note chain instead, and
+// `bus` (a bus from project.buses) that bus's chain.
+export function renderEffectsEditor(container, project, onChange, perNote = false, bus = null) {
+  const rerender = () => renderEffectsEditor(container, project, onChange, perNote, bus);
+  const effects = bus ? bus.effects : perNote ? project.noteEffects : project.effects;
 
   const hint = document.createElement('p');
   hint.className = 'hint';
@@ -246,7 +247,7 @@ export function renderEffectsEditor(container, project, onChange, perNote = fals
   const addButton = document.createElement('button');
   addButton.textContent = 'Add';
   addButton.addEventListener('click', () => {
-    // Ids are never reused: fx1, fx2… for instrument effects, nfx1… per note.
+    // Ids are never reused: fx1, fx2… for instrument and bus effects, nfx1… per note.
     const effect = perNote
       ? createEffect(kindSelect.value, `nfx${project.nextNoteEffectNumber++}`)
       : createEffect(kindSelect.value, `fx${project.nextEffectNumber++}`);

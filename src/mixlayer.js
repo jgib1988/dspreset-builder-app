@@ -7,7 +7,7 @@
 // Checks on the values happen in export.js (checkPreset).
 
 import { isExportable, mixLayerLabel, mixLayerSettings, mixLayerVolume, remapName, usedMixLayers } from './mapping.js';
-import { addLayerEnvelopeControls, removeLayerEnvelopeControls, updateMixerControls } from './ui.js';
+import { addLayerEnvelopeControls, busName, removeLayerEnvelopeControls, updateMixerControls, updateSendControl } from './ui.js';
 
 // `onMappingChange` is called after a mix layer changes (its zones move, so
 // the grid needs redrawing); `onChange` after a volume is typed.
@@ -65,7 +65,8 @@ export function renderMixLayerEditor(container, project, onMappingChange, onChan
     label.append(`Mix layer ${mixLayer} (${mixLayerLabel(project, mixLayer)}) volume `, input, ' (0–1, the Mixer knob starts here)');
     const row = document.createElement('p');
     row.append(label);
-    return [row, settingsRow(project, mixLayer, onMappingChange, onChange)];
+    const routing = project.buses.length > 0 ? [routingRow(project, mixLayer, onMappingChange, onChange)] : [];
+    return [row, settingsRow(project, mixLayer, onMappingChange, onChange), ...routing];
   });
 
   container.replaceChildren(list, ...rows);
@@ -137,5 +138,58 @@ function settingsRow(project, mixLayer, onControlsChange, onChange) {
     ownLabel,
     ...ENVELOPE_FIELDS.map((f) => box(f, !settings.ownEnvelope)),
   );
+  return row;
+}
+
+// A mix layer's bus routing (docs: output1Target / output2Target on its
+// groups; tested with BusTest): Output plays the layer through a bus
+// instead of the main output; Send also sends it to a bus, at a level.
+// Changing the send adds or removes its Send knob, so `onControlsChange`
+// redraws the whole page.
+function routingRow(project, mixLayer, onControlsChange, onChange) {
+  const settings = mixLayerSettings(project, mixLayer);
+  const set = (key, value) => {
+    project.mixLayerSettings[mixLayer] = { ...mixLayerSettings(project, mixLayer), [key]: value };
+  };
+  const busMenu = (key, noneLabel) => {
+    const select = document.createElement('select');
+    select.append(new Option(noneLabel, ''));
+    for (const bus of project.buses) select.append(new Option(busName(bus), bus.id));
+    select.value = settings[key] ?? '';
+    select.addEventListener('change', () => {
+      set(key, select.value || null);
+      updateSendControl(project, mixLayer);
+      onControlsChange();
+    });
+    return select;
+  };
+
+  const output = document.createElement('label');
+  output.className = 'envelope-field';
+  output.append('Output ', busMenu('output', 'Main'));
+  const send = document.createElement('label');
+  send.className = 'envelope-field';
+  send.append('Send to ', busMenu('send', 'none'));
+  const row = document.createElement('p');
+  row.className = 'mixlayer-settings';
+  row.append(output, send);
+
+  if (settings.send) {
+    const level = document.createElement('input');
+    level.type = 'number';
+    level.min = 0;
+    level.max = 1;
+    level.step = 0.05;
+    level.className = 'envelope-input';
+    level.value = settings.sendLevel ?? '';
+    level.addEventListener('input', () => {
+      set('sendLevel', level.value === '' ? null : Number(level.value));
+      onChange();
+    });
+    const levelLabel = document.createElement('label');
+    levelLabel.className = 'envelope-field';
+    levelLabel.append('Send level ', level, ' (0–1)');
+    row.append(levelLabel);
+  }
   return row;
 }

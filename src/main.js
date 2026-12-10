@@ -16,6 +16,7 @@ import { renderSlicingEditor } from './slicing.js';
 import { renderSequencesEditor } from './sequences.js';
 import { renderArpeggiatorEditor } from './arpeggiator.js';
 import { renderEffectsEditor } from './effects.js';
+import { renderBusesEditor } from './buses.js';
 import { renderModulatorsEditor } from './modulators.js';
 import { addControl, removeSliceControls, renderControlsEditor, setImageFiles } from './ui.js';
 import { renderKeyColorsEditor } from './keycolors.js';
@@ -72,6 +73,8 @@ const effectsSection = document.querySelector('#effects-section');
 const effectsContainer = document.querySelector('#effects');
 const noteEffectsSection = document.querySelector('#note-effects-section');
 const noteEffectsContainer = document.querySelector('#note-effects');
+const busesSection = document.querySelector('#buses-section');
+const busesContainer = document.querySelector('#buses');
 const sequencesSection = document.querySelector('#sequences-section');
 const sequencesContainer = document.querySelector('#sequences');
 const arpeggiatorSection = document.querySelector('#arpeggiator-section');
@@ -134,6 +137,8 @@ pickButton.addEventListener('click', async () => {
     project.nextEffectNumber = previous.nextEffectNumber;
     project.noteEffects = previous.noteEffects;
     project.nextNoteEffectNumber = previous.nextNoteEffectNumber;
+    project.buses = previous.buses;
+    project.nextBusNumber = previous.nextBusNumber;
     project.modulators = previous.modulators;
     project.nextModulatorNumber = previous.nextModulatorNumber;
     project.sequences = previous.sequences;
@@ -310,6 +315,9 @@ function render() {
   effectsSection.hidden = false;
   renderEffectsEditor(noteEffectsContainer, project, renderInstrument, true);
   noteEffectsSection.hidden = false;
+  // Adding, removing or renaming a bus changes the Mix layers menus too.
+  renderBusesEditor(busesContainer, project, render, renderInstrument);
+  busesSection.hidden = false;
   // Sequence names are panel titles and removing one removes its controls,
   // so the Controls section is redrawn too.
   renderSequencesEditor(sequencesContainer, project, renderControlsAndExport);

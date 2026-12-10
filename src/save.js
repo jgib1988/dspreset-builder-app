@@ -52,6 +52,7 @@ function withDefaults(saved) {
     },
     effects: saved.effects.map((e) => ({ enabled: true, ...e })),
     noteEffects: (saved.noteEffects ?? []).map((e) => ({ enabled: true, ...e })),
+    buses: (saved.buses ?? []).map((b) => ({ ...b, effects: b.effects.map((e) => ({ enabled: true, ...e })) })),
     modulators: (saved.modulators ?? []).map(withModulatorDefaults),
     samples: saved.samples.map((s) => ({ ...emptySample, ...s })),
     chokedBy: saved.chokedBy ?? chokedByFromGroups(saved.chokeGroups ?? {}),

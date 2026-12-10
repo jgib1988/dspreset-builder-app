@@ -8,7 +8,8 @@
 // is read from the setting it controls, so the project stays the single
 // source of truth. Controls are placed automatically (layoutControls):
 // Global, Glide, Amp envelope, Articulation and Mixer panels first, then one per
-// mix layer with its own knobs, then one panel per effect in chain order, one per per-note effect, one per modulator, then
+// mix layer with its own knobs, then one panel per effect in chain order, one per per-note effect, one per bus
+// (volume) and per bus effect, one per modulator, then
 // the Arpeggiator panel, the Sequences panel (Play menu) and one panel per
 // sequence (Play button, Rate).
 
@@ -235,7 +236,7 @@ function mixLayerNumber(key) {
 // A mix layer's own knob's key is 'mix', the layer number and the setting,
 // e.g. 'mix2pan'. Returns { mixLayer, setting }, or null for other keys.
 function layerSetting(key) {
-  const match = /^mix(\d+)(pan|tuning|attack|decay|sustain|release)$/.exec(key);
+  const match = /^mix(\d+)(pan|tuning|attack|decay|sustain|release|send)$/.exec(key);
   return match ? { mixLayer: Number(match[1]), setting: match[2] } : null;
 }
 
@@ -251,12 +252,27 @@ function layerTitle(project, mixLayer) {
 export function ownerTitle(project, owner) {
   // A sequence's panel is titled with its name.
   if (project.sequences.includes(owner)) return owner.name.trim() || owner.id;
-  const list = [project.effects, project.noteEffects, project.modulators].find((l) => l.includes(owner));
+  // A bus's panel (its volume) is titled with its name; its effects with
+  // the bus name and their kind, e.g. "Reverb bus: Reverb".
+  if (project.buses.includes(owner)) return busName(owner);
+  const bus = project.buses.find((b) => b.effects.includes(owner));
+  const list = bus ? bus.effects : [project.effects, project.noteEffects, project.modulators].find((l) => l.includes(owner));
   const isModulator = list === project.modulators;
   let label = (isModulator ? MODULATOR_KINDS : EFFECT_KINDS)[owner.kind].label;
   if (list === project.noteEffects) label = `Note ${label.toLowerCase()}`;
+  if (bus) label = `${busName(bus)}: ${label}`;
   const same = list.filter((o) => o.kind === owner.kind);
   return same.length > 1 ? `${label} ${same.indexOf(owner) + 1}` : label;
+}
+
+// A bus's name for titles and menus.
+export function busName(bus) {
+  return bus.name.trim() || bus.id;
+}
+
+// Effects on the instrument's mixed sound and on buses.
+export function instrumentEffects(project) {
+  return [...project.effects, ...project.buses.flatMap((bus) => bus.effects)];
 }
 
 // What a control points at, or null if that setting no longer exists.
@@ -441,6 +457,29 @@ export function resolveTarget(project, { effectId, key }) {
   // layer's key-down groups by number (export.js), so the release groups
   // keep following the instrument's envelope.
   const layer = effectId === null ? layerSetting(key) : null;
+  if (layer?.setting === 'send') {
+    // A mix layer's send level (docs: OUTPUT_2_VOLUME, type amp, level
+    // group; tested with BusTest C). The send is always output 2. Reaches
+    // every group of the layer, release ones too, by number (export.js).
+    const settings = mixLayerSettings(project, layer.mixLayer);
+    if (!usedMixLayers(project).includes(layer.mixLayer) || !settings.send) return null;
+    return {
+      key,
+      label: 'Send',
+      order: LAYER_TARGETS.length,
+      sectionTitle: layerTitle(project, layer.mixLayer),
+      value: settings.sendLevel,
+      bindingTarget: null,
+      layerAll: layer.mixLayer,
+      parameter: 'OUTPUT_2_VOLUME',
+      range: [0, 1],
+      valid: [0, 1],
+      needsEnvelope: false,
+      needsValue: null,
+      applies: true,
+      integer: false,
+    };
+  }
   if (layer) {
     if (!usedMixLayers(project).includes(layer.mixLayer)) return null;
     const order = LAYER_TARGETS.findIndex((t) => t.key === layer.setting);
@@ -500,10 +539,36 @@ export function resolveTarget(project, { effectId, key }) {
   }
   const modulatorIndex = project.modulators.findIndex((m) => m.id === effectId);
   if (modulatorIndex >= 0) return resolveModulatorTarget(project, project.modulators[modulatorIndex], modulatorIndex, key);
+  // A bus's volume (docs: BUS_VOLUME, type amp, level bus, busIndex from 0;
+  // tested with BusTest C). The docs allow up to 16 on the binding.
+  const busIndex = project.buses.findIndex((b) => b.id === effectId);
+  if (busIndex >= 0) {
+    if (key !== 'volume') return null;
+    const bus = project.buses[busIndex];
+    return {
+      key,
+      label: 'Volume',
+      order: 0,
+      sectionTitle: busName(bus),
+      value: bus.volume,
+      bindingTarget: `type="amp" level="bus" busIndex="${busIndex}"`,
+      parameter: 'BUS_VOLUME',
+      range: [0, 1],
+      valid: [0, 16],
+      needsEnvelope: false,
+      needsValue: null,
+      applies: true,
+      integer: false,
+    };
+  }
   const noteIndex = project.noteEffects.findIndex((e) => e.id === effectId);
-  const effect = noteIndex >= 0 ? project.noteEffects[noteIndex] : project.effects.find((e) => e.id === effectId);
+  const effect = noteIndex >= 0 ? project.noteEffects[noteIndex] : instrumentEffects(project).find((e) => e.id === effectId);
   if (!effect) return null;
   const definition = EFFECT_KINDS[effect.kind];
+  // A bus effect is found by its bus and its place in the bus's chain
+  // (docs: level bus, busIndex, effectIndex; tested with BusTest J1).
+  // effectTags doesn't reach bus effects (BusTest J2, J3).
+  const effectBus = project.buses.findIndex((b) => b.effects.includes(effect));
   const common = {
     sectionTitle: ownerTitle(project, effect),
     // Per-note effects live in every group: found by the groups' tag and
@@ -511,7 +576,9 @@ export function resolveTarget(project, { effectId, key }) {
     bindingTarget:
       noteIndex >= 0
         ? `type="effect" level="group" groupTags="${NOTE_EFFECTS_TAG}" effectIndex="${noteIndex}"`
-        : `type="effect" level="instrument" effectTags="${effect.id}"`,
+        : effectBus >= 0
+          ? `type="effect" level="bus" busIndex="${effectBus}" effectIndex="${project.buses[effectBus].effects.indexOf(effect)}"`
+          : `type="effect" level="instrument" effectTags="${effect.id}"`,
     needsEnvelope: false,
     applies: true,
   };
@@ -615,6 +682,7 @@ export function availableTargets(project) {
   for (const mixLayer of mixLayers) {
     const ownEnvelope = mixLayerSettings(project, mixLayer).ownEnvelope;
     const options = LAYER_TARGETS.filter((t) => ownEnvelope || !t.envelope).map((t) => ({ key: `mix${mixLayer}${t.key}`, label: t.label }));
+    if (mixLayerSettings(project, mixLayer).send) options.push({ key: `mix${mixLayer}send`, label: 'Send level' });
     groups.push({ title: layerTitle(project, mixLayer), effectId: null, options });
   }
   for (const [list, prefix] of [[project.effects, ''], [project.noteEffects, 'Per note ']]) {
@@ -626,6 +694,18 @@ export function availableTargets(project) {
         if (bindings[param.key]) options.push({ key: param.key, label: param.label });
       }
       groups.push({ title: `${prefix}${index + 1}. ${definition.label} (${effect.id})`, effectId: effect.id, options });
+    });
+  }
+  for (const bus of project.buses) {
+    groups.push({ title: `${busName(bus)} (${bus.id})`, effectId: bus.id, options: [{ key: 'volume', label: 'Volume' }] });
+    bus.effects.forEach((effect, index) => {
+      const definition = EFFECT_KINDS[effect.kind];
+      const bindings = EFFECT_BINDINGS[effect.kind] ?? {};
+      const options = [{ key: 'enabled', label: 'On/off button' }];
+      for (const param of definition.params) {
+        if (bindings[param.key]) options.push({ key: param.key, label: param.label });
+      }
+      groups.push({ title: `${busName(bus)} ${index + 1}. ${definition.label} (${effect.id})`, effectId: effect.id, options });
     });
   }
   for (const modulator of project.modulators) {
@@ -679,7 +759,12 @@ export function layoutControls(project) {
   // First work out each panel's contents and size.
   const uiWidth = project.ui.width;
   const specs = [];
-  const owners = [...project.effects, ...project.noteEffects, ...project.modulators];
+  const owners = [
+    ...project.effects,
+    ...project.noteEffects,
+    ...project.buses.flatMap((bus) => [bus, ...bus.effects]),
+    ...project.modulators,
+  ];
   const sections = [
     'global', 'glide', 'amp', 'articulation', 'mixer',
     ...usedMixLayers(project).map((n) => `layer${n}`),
@@ -1127,6 +1212,20 @@ export function updateMixerControls(project) {
     return mixLayer === null || used.includes(mixLayer);
   });
   for (const mixLayer of used) addControl(project, null, `mix${mixLayer}`);
+}
+
+// A mix layer's Send knob: there while the layer sends to a bus.
+export function updateSendControl(project, mixLayer) {
+  const key = `mix${mixLayer}send`;
+  if (mixLayerSettings(project, mixLayer).send) addControl(project, null, key);
+  else project.ui.controls = project.ui.controls.filter((c) => c.effectId !== null || c.key !== key);
+}
+
+// Removes a bus's controls (its volume and its effects' controls), as
+// removing an effect does.
+export function removeBusControls(project, bus) {
+  const ids = [bus.id, ...bus.effects.map((e) => e.id)];
+  project.ui.controls = project.ui.controls.filter((c) => !ids.includes(c.effectId));
 }
 
 // A mix layer's own envelope knobs, added when its Own envelope is ticked

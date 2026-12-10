@@ -49,7 +49,7 @@ import { axisPosition } from './pads.js';
 import { checkLook, knobTrackAttributes, lookOf } from './look.js';
 import { checkSlicing, isSliceMode, sliceAttributes, sliceSettings, slicesAttribute } from './slicing.js';
 import { EFFECT_KINDS, NOTE_EFFECTS_TAG, effectTypes, isImpulseResponseFile, visibleParams } from './effects.js';
-import { CONTROL_STYLES, MIN_UI_HEIGHT, layoutControls, ownerTitle, resolveTarget } from './ui.js';
+import { CONTROL_STYLES, MIN_UI_HEIGHT, busName, layoutControls, ownerTitle, resolveTarget } from './ui.js';
 import { MODULATOR_KINDS, MOD_BEHAVIORS, canTargetEffects, resolveModTarget, visibleFields } from './modulators.js';
 import { LOOP_MODES, hasTrigger } from './sequences.js';
 import { ARP_DIVISIONS, ARP_NUMBERS, ARP_OCTAVE_MODES, ARP_ORDERS } from './arpeggiator.js';
@@ -139,6 +139,7 @@ export function buildPresetXml(project) {
     for (const effect of project.effects) lines.push(`    ${effectElement(effect, project)}`);
     lines.push('  </effects>');
   }
+  if (project.buses.length > 0) lines.push(...busLines(project));
 
   if (project.modulators.length > 0) lines.push(...modulatorLines(project, groups.length));
   // One <midi> for keyswitches and sequence trigger keys.
@@ -217,11 +218,19 @@ function presetGroups(project) {
   return groups;
 }
 
-// A mix layer's pan, tuning and own envelope, for its groups. Values at 0
-// aren't written; the envelope isn't written on release groups.
+// A mix layer's pan, tuning, own envelope and bus routing, for its groups.
+// Values at 0 aren't written; the envelope isn't written on release groups.
+// Routing (docs: output1Target… on <group>; tested with BusTest): output 1
+// is the main output or the bus the layer plays through, output 2 the send.
 function mixLayerAttributes(project, mixLayer, release) {
   const settings = mixLayerSettings(project, mixLayer);
   let attributes = '';
+  if (settings.output || settings.send) {
+    const output = busTarget(project, settings.output) ?? 'MAIN_OUTPUT';
+    attributes += ` output1Target="${output}"`;
+    const send = busTarget(project, settings.send);
+    if (send) attributes += ` output2Target="${send}" output2Volume="${settings.sendLevel}"`;
+  }
   if (settings.pan !== 0) attributes += ` groupPan="${settings.pan}"`;
   if (settings.tuning !== 0) attributes += ` groupTuning="${settings.tuning}"`;
   if (settings.ownEnvelope && !release) {
@@ -230,6 +239,30 @@ function mixLayerAttributes(project, mixLayer, release) {
       ` sustain="${settings.sustain}" release="${settings.release}"`;
   }
   return attributes;
+}
+
+// A bus as an output target, BUS_1 for the first (docs), or null.
+function busTarget(project, busId) {
+  const index = project.buses.findIndex((b) => b.id === busId);
+  return index >= 0 ? `BUS_${index + 1}` : null;
+}
+
+// The <buses> element (docs: "The <buses> element"): each bus goes to the
+// main output, with its volume and its own effects. Tested with BusTest.
+function busLines(project) {
+  const lines = ['  <buses>'];
+  for (const bus of project.buses) {
+    const open = `    <bus busVolume="${bus.volume}" output1Target="MAIN_OUTPUT" output1Volume="1"`;
+    if (bus.effects.length === 0) {
+      lines.push(`${open}/>`);
+      continue;
+    }
+    lines.push(`${open}>`, '      <effects>');
+    for (const effect of bus.effects) lines.push(`        ${effectElement(effect, project)}`);
+    lines.push('      </effects>', '    </bus>');
+  }
+  lines.push('  </buses>');
+  return lines;
 }
 
 // The voice-limit tag for a mix layer's normal groups (0 = no mix layer).
@@ -422,7 +455,8 @@ function effectElement(effect, project) {
     element += ` ${param.key}="${escapeXml(String(effect[param.key]))}"`;
   }
   if (!effect.enabled) element += ' enabled="false"';
-  if (project.effects.includes(effect) && project.ui.controls.some((c) => c.effectId === effect.id)) {
+  const controlled = [...project.ui.controls, ...project.ui.pads.flatMap((pad) => [pad.x, pad.y])].some((c) => c.effectId === effect.id);
+  if (project.effects.includes(effect) && controlled) {
     element += ` tags="${effect.id}"`;
   }
   return element + '/>';
@@ -527,6 +561,12 @@ function knobBindingTargets(project, target) {
   if (target.sliceName) {
     return presetGroups(project)
       .map((group, index) => (group.sliceName === target.sliceName ? `type="general" level="group" groupIndex="${index}"` : null))
+      .filter(Boolean);
+  }
+  // A send knob reaches every group of its layer, release ones too.
+  if (target.layerAll !== undefined) {
+    return presetGroups(project)
+      .map((group, index) => (group.mixLayer === target.layerAll ? `type="amp" level="group" groupIndex="${index}"` : null))
       .filter(Boolean);
   }
   if (target.layerEnvelope === null || target.layerEnvelope === undefined) return [target.bindingTarget];
@@ -780,6 +820,7 @@ export function checkPreset(project, xml) {
   project.noteEffects.forEach((effect, index) => {
     for (const problem of checkEffect(effect, project)) problems.push(`Per-note effect ${index + 1} (${effect.kind}): ${problem}`);
   });
+  problems.push(...checkBuses(project));
   problems.push(...checkControls(project));
   problems.push(...checkKeyColors(project));
   problems.push(...checkElements(project));
@@ -1021,6 +1062,29 @@ function checkMixLayerSettings(project) {
     if (ownEnvelope) {
       const curves = { ...CURVE_DEFAULTS }; // not set per layer, so always fine
       for (const problem of checkEnvelope({ ...envelope, ...curves })) problems.push(`Mix layer ${mixLayer} ${problem.replace('Envelope: ', 'envelope: ')}`);
+    }
+  }
+  return problems;
+}
+
+// Buses (docs: up to 16, busVolume 0–1) and the mix layers routed to them.
+function checkBuses(project) {
+  const problems = [];
+  if (project.buses.length > 16) problems.push('Decent Sampler allows at most 16 buses');
+  for (const bus of project.buses) {
+    const name = busName(bus);
+    if (!Number.isFinite(bus.volume) || bus.volume < 0 || bus.volume > 1) problems.push(`${name}: volume must be a number from 0 to 1`);
+    bus.effects.forEach((effect, index) => {
+      for (const problem of checkEffect(effect, project)) problems.push(`${name} effect ${index + 1} (${effect.kind}): ${problem}`);
+    });
+  }
+  for (const mixLayer of usedMixLayers(project)) {
+    const { output, send, sendLevel } = mixLayerSettings(project, mixLayer);
+    if (output && !busTarget(project, output)) problems.push(`Mix layer ${mixLayer} plays through a bus that was removed`);
+    if (send && !busTarget(project, send)) problems.push(`Mix layer ${mixLayer} sends to a bus that was removed`);
+    if (send && send === output) problems.push(`Mix layer ${mixLayer} sends to the bus it already plays through`);
+    if (send && (!Number.isFinite(sendLevel) || sendLevel < 0 || sendLevel > 1)) {
+      problems.push(`Mix layer ${mixLayer} send level must be a number from 0 to 1`);
     }
   }
   return problems;

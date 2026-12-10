@@ -55,6 +55,12 @@ export function createProject(folderName) {
     // nfx1, nfx2…; only filter, gain and chorus.
     noteEffects: [],
     nextNoteEffectNumber: 1,
+    // Buses (docs: <buses>), e.g. { id: 'bus1', name: 'Bus 1', volume: 1,
+    // effects: [...] }. Bus effects share the effect ids (fx1, fx2…); their
+    // controls find them by bus and place in the chain (BusTest J1). Mix layers
+    // play through a bus or send to one (mixLayerSettings output / send).
+    buses: [],
+    nextBusNumber: 1,
     // LFOs, e.g. { id: 'lfo1', kind: 'lfo', enabled: true, shape: 'sine',
     // frequency: 5, modAmount: 1, delayTime: 0, scope: 'global', targets:
     // [{ effectId: null, key: 'globalTuning', behavior: 'modulate', min: -0.2, max: 0.2 }] }.

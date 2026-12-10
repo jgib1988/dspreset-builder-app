@@ -71,7 +71,12 @@ export function mixLayerVolume(project, mixLayer) {
 
 // A mix layer's own pan (−100–100, added to each sample's pan), tuning
 // (semitones) and envelope, with defaults for anything not set.
-export const MIX_LAYER_DEFAULTS = { pan: 0, tuning: 0, ownEnvelope: false, attack: 0, decay: 0, sustain: 1, release: 0.5 };
+// output: null (main output) or a bus id the layer plays through instead;
+// send: null or a bus id it also sends to, at sendLevel (0–1).
+export const MIX_LAYER_DEFAULTS = {
+  pan: 0, tuning: 0, ownEnvelope: false, attack: 0, decay: 0, sustain: 1, release: 0.5,
+  output: null, send: null, sendLevel: 0.5,
+};
 export function mixLayerSettings(project, mixLayer) {
   return { ...MIX_LAYER_DEFAULTS, ...project.mixLayerSettings?.[mixLayer] };
 }

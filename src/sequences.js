@@ -170,17 +170,23 @@ function renderSequence(sequence, index, project, rerender, onChange) {
       newNote.velocity = value;
     }),
   );
-  const rowSelect = select(
-    Array.from({ length: 128 }, (_, note) => [String(note), `${midiToNoteName(note)} (${note})`]),
-    '60',
-    () => {},
-  );
-  const addRow = button('Add row', 'Add a pitch row to the grid', () => {
-    const note = Number(rowSelect.value);
-    if (!sequence.rows.includes(note)) sequence.rows = [...sequence.rows, note].sort((a, b) => b - a);
+  // Adding pitch rows: every note from one key to another (the same key for one row).
+  const noteOptions = Array.from({ length: 128 }, (_, note) => [String(note), `${midiToNoteName(note)} (${note})`]);
+  const fromSelect = select(noteOptions, '60', () => {});
+  const toSelect = select(noteOptions, '72', () => {});
+  const addRows = button('Add rows', 'Add a pitch row for every note in this range', () => {
+    const low = Math.min(Number(fromSelect.value), Number(toSelect.value));
+    const high = Math.max(Number(fromSelect.value), Number(toSelect.value));
+    const added = Array.from({ length: high - low + 1 }, (_, i) => low + i).filter((note) => !sequence.rows.includes(note));
+    sequence.rows = [...sequence.rows, ...added].sort((a, b) => b - a);
     rerender();
   });
-  tools.append(' Row: ', rowSelect, ' ', addRow);
+  // Rows without notes, removed in one go.
+  const removeEmpty = button('Remove empty rows', 'Remove every row that has no notes', () => {
+    sequence.rows = sequence.rows.filter((note) => sequence.notes.some((n) => n.note === note));
+    rerender();
+  });
+  tools.append(' Rows from ', fromSelect, ' to ', toSelect, ' ', addRows, ' ', removeEmpty);
   item.append(tools);
 
   item.append(

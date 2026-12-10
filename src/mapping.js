@@ -132,17 +132,25 @@ export function autoMap(project) {
 function mapSet(samples) {
   const layers = uniqueSorted(samples.map((s) => s.velocityLayer));
 
+  // The outer zones stop at the set's lowest and highest recorded notes (taken
+  // over all layers, so every layer covers the same keys). A set with only one
+  // note has no neighbour to meet, so it keeps the whole keyboard.
+  const allNotes = uniqueSorted(samples.map((s) => s.fileNote));
+  const single = allNotes.length === 1;
+  const bottom = single ? 0 : allNotes[0];
+  const top = single ? 127 : allNotes[allNotes.length - 1];
+
   layers.forEach((layer, index) => {
     const inLayer = samples.filter((s) => s.velocityLayer === layer);
     const [loVel, hiVel] = velocityRange(index, layers.length);
     const notes = uniqueSorted(inLayer.map((s) => s.fileNote));
 
-    // "Stretch to nearest": each key plays the sample with the nearest root note.
-    // The lowest sample stretches down to 0 and the highest up to 127.
+    // "Stretch to nearest": each key plays the sample with the nearest root note,
+    // between the set's bottom and top notes.
     for (const sample of inLayer) {
       const i = notes.indexOf(sample.fileNote);
-      sample.loNote = i === 0 ? 0 : splitPoint(notes[i - 1], notes[i]) + 1;
-      sample.hiNote = i === notes.length - 1 ? 127 : splitPoint(notes[i], notes[i + 1]);
+      sample.loNote = i === 0 ? bottom : splitPoint(notes[i - 1], notes[i]) + 1;
+      sample.hiNote = i === notes.length - 1 ? top : splitPoint(notes[i], notes[i + 1]);
       sample.loVel = loVel;
       sample.hiVel = hiVel;
     }
